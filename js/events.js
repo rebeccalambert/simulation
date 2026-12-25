@@ -1,8 +1,9 @@
 // Trouble. Each event: w = weight (0 = can't happen), who = person involved, because = why it's your fault (or nobody's).
 // Each choice's run() changes the world and returns what happened.
 import { JOBS, PRONOUNS, TRAITS } from './data.js';
+import { PLACE_EVENTS } from './place-events.js';
 import { FAMILY_EVENTS } from './family-events.js';
-import { maybeConceive, spouse, kidsHome, childrenOf } from './family.js';
+import { maybeConceive, spouse, kidsHome, childrenOf, fillRoom } from './family.js';
 import {
   me, P, others, rel, has, chance, int, pick, clamp, fx, log, story, remember, later, trigger, loseJob, setPartner, split, skipDays,
   moveHome, moveIn, makeNpc, die, killNpc, charge, partner, roommate, age, wantsRomance, jobTitle, wage, gain,
@@ -32,7 +33,7 @@ export const EVENTS = {
       { label: 'Don\'t answer the door', hint: 'A strike', run: S => strike(S, 'You lie on the floor until the footsteps go away.') },
     ] },
   evicted: { cd: 0, forced: true, title: 'Out', text: S => 'Your things are on the sidewalk in the order you\'d least like strangers to see them.', because: () => 'Two missed rents.',
-    choices: [{ label: 'Check into the Sleep Eazy', run: S => { moveHome(S, 'motel'); f(S, { stress: 20 }); story(S, 'Evicted. Moved into the Sleep Eazy Motel'); return 'Room 9. The sign says "WEEKLY RATES" and the carpet says everything else. Rent is lower here. So is everything.'; } }] },
+    choices: [{ label: 'Beg your way back into the skinny apartment: $200', if: S => !['apartment', 'motel'].includes(S.home), off: poor(200), run: S => { const was = S.home; f(S, { money: -200, stress: 14 }); moveHome(S, 'apartment'); fillRoom(S); story(S, `Lost ${was === 'loft' ? 'The Nice Place' : 'The Small House'}`); return 'Same stairs. Same smell. The landlord says "welcome home" and seems to mean it, which is worse.'; } }, { label: 'Check into the Sleep Eazy', run: S => { moveHome(S, 'motel'); f(S, { stress: 20 }); story(S, 'Evicted. Moved into the Sleep Eazy Motel'); return 'Room 9. The sign says "WEEKLY RATES" and the carpet says everything else. Rent is lower here. So is everything.'; } }] },
   motelOut: { cd: 3, w: S => (S.home === 'motel' && me(S).money > 420 ? 14 : 0), title: 'A way out of Room 9', text: 'There\'s a place going. Narrow. Three floors, badly converted. You\'ve seen it before, because you used to live there. Deposit is $300, and someone\'s already taken the back bedroom.', because: () => 'You scraped the money together.',
     choices: [
       { label: 'Pay the $300 and go', off: poor(300), run: S => { f(S, { money: -300 }); moveHome(S, 'apartment'); if (spouse(S) || kidsHome(S).length) { story(S, 'Got the family out of the motel'); f(S, { stress: -20 }); return 'You\'re back, all of you. Everyone runs to a different room just because there are rooms.'; } const q = by(S, q => aff(S, q) > 20 && !q.partner && !q.parents && q.role !== 'Next-door neighbor') || makeNpc(S, 'Roommate'); q.role = 'Roommate'; moveIn(S, q); f(S, { stress: -20 }); story(S, `Got out of the motel. New roommate: ${q.name}`); return `You're back. ${q.name} has the other room and has already labeled the milk.`; } },
@@ -51,8 +52,8 @@ export const EVENTS = {
       { label: 'Declare bankruptcy', hint: 'Debt gone. So is your good name', run: S => { S.debt = 0; me(S).money = Math.min(me(S).money, 60); S.record = true; f(S, { stress: 25 }); story(S, 'Declared bankruptcy'); return 'A judge looks at your bank statements and says "huh." The debt is gone. Getting hired just became harder.'; } },
       { label: 'Hang up', run: S => { S.debt = Math.round(S.debt * 1.1); if (me(S).job) f(S, { perf: -10 }); f(S, { stress: 10 }); return me(S).job ? 'So they call your work instead. On speaker.' : 'They call back. They\'ll always call back.'; } },
     ] },
-  breaks: { w: S => (S.broken ? 0 : 7), cd: 5, title: S => 'Something gives out', enter: (S, w, e) => { e.data = { it: pick(S, ['heater', 'sink', 'front door lock']) }; },
-    text: (S, w, e) => ({ heater: 'The heater makes a sound like a cough, then no sound at all.', sink: 'The sink is now more of a fountain.', 'front door lock': 'The lock on the front door comes off in your hand.' }[e.data.it]), because: () => 'Nobody\'s fault. It\'s a terrible building.',
+  breaks: { w: S => (S.broken ? 0 : { house: 4, loft: 2 }[S.home] || 7), cd: 5, title: S => 'Something gives out', enter: (S, w, e) => { e.data = { it: pick(S, ['heater', 'sink', 'front door lock']) }; },
+    text: (S, w, e) => ({ heater: 'The heater makes a sound like a cough, then no sound at all.', sink: 'The sink is now more of a fountain.', 'front door lock': 'The lock on the front door comes off in your hand.' }[e.data.it]), because: S => ({ house: 'You own the problems now. Well, you rent them.', loft: 'Expensive things break expensively.' }[S.home] || 'Nobody\'s fault. It\'s a terrible building.'),
     choices: [
       { label: 'Pay someone: $85', off: poor(85), run: S => { f(S, { money: -85 }); return 'It takes them four minutes. They charge for the hour.'; } },
       { label: 'Fix it yourself', hint: 'Handiness', run: (S, w, e) => { gain(S, me(S), 'handiness', 3); if (check(S, .25, 'handiness', .01)) { f(S, { stress: -6 }); return 'It works. It isn\'t pretty, but neither is anything else here.'; } S.broken = e.data.it; f(S, { stress: 8, energy: -10 }); return `You watch a video by a man named Ron. You are not Ron. The ${e.data.it} is now extra broken.`; } },
@@ -121,7 +122,7 @@ export const EVENTS = {
     ] },
   promotion: { cd: 0, ok: S => !!me(S).job, title: 'They want you to do more', text: S => `A promotion at ${JOBS[me(S).job.id].at}. More money. Also more of this.`, because: () => 'You\'ve been good at it. This is what happens.',
     choices: [
-      { label: 'Take it', run: S => { const j = me(S).job; j.level++; j.perf = 58; f(S, { stress: 12 }); story(S, `Promoted: ${jobTitle(j)}`); const c = coworker(S); if (c && chance(S, .55)) { remember(S, c, me(S), 'you taking that promotion', -14, -6); return `$${wage(j)} a shift now. ${c.name} was up for it too. ${c.name} says congratulations with ${pr(c).p} whole face except the eyes.`; } return `$${wage(j)} a shift now. You get a lanyard.`; } },
+      { label: 'Take it', run: S => { const j = me(S).job; j.level++; S.promos = (S.promos || 0) + 1; j.perf = 58; f(S, { stress: 12 }); story(S, `Promoted: ${jobTitle(j)}`); const c = coworker(S); if (c && chance(S, .55)) { remember(S, c, me(S), 'you taking that promotion', -14, -6); return `$${wage(j)} a shift now. ${c.name} was up for it too. ${c.name} says congratulations with ${pr(c).p} whole face except the eyes.`; } return `$${wage(j)} a shift now. You get a lanyard.`; } },
       { label: 'Turn it down', run: S => { f(S, { stress: has(me(S), 'ambitious') ? 14 : -8, perf: -8 }); return 'You say you like where you are. Everyone looks at you like you\'ve joined a cult.'; } },
     ] },
   mistake: { w: S => (atWork(S) ? (tired(S) ? 16 : me(S).stress > 65 ? 10 : 2) : 0), title: 'That was the wrong button', text: 'Something expensive is making a noise. In about ninety seconds, someone\'s going to ask who did it.', because: S => tired(S) ? 'You\'re running on no sleep.' : me(S).stress > 65 ? 'Your head is anywhere but here.' : 'Just one of those days.',
@@ -250,7 +251,7 @@ export const EVENTS = {
       { label: 'Start a better rumor', run: (S, q) => { gain(S, me(S), 'charm', 1); remember(S, q, me(S), 'the thing with the ferret', -15, -10); f(S, { fun: 14 }); return 'By Thursday everyone\'s forgotten yours. The ferret detail was inspired.'; } },
       { label: 'Rise above it', run: S => { f(S, { stress: 13 }); for (const o of known(S)) rel(S, o, me(S)).aff -= 4; return 'You rise above it. From up there, you can see everyone believing it.'; } },
     ] },
-  barMeet: { cd: 0, title: 'Someone sits down next to you', enter: (S, w, e) => { const n = makeNpc(S, 'Met at The Wet Sock'); rel(S, me(S), n).known = rel(S, n, me(S)).known = true; e.who = n.id; }, text: (S, q) => `"Is anyone sitting here?" There are nine empty stools. This is ${q.name}. ${TRAITS[q.traits[0]].blurb}`, because: () => 'You left the house.', choices: [
+  barMeet: { cd: 0, title: 'Someone sits down next to you', enter: (S, w, e) => { const n = Object.values(S.people).find(q => q.where === 'venue' && q.alive && q.id !== S.playerId && !rel(S, me(S), q).known) || makeNpc(S, 'Met at The Wet Sock'); rel(S, me(S), n).known = rel(S, n, me(S)).known = true; e.who = n.id; }, text: (S, q) => `"Is anyone sitting here?" There are nine empty stools. This is ${q.name}. ${TRAITS[q.traits[0]].blurb}`, because: () => 'You left the house.', choices: [
     { label: 'Buy a round: $15', off: poor(15), run: (S, q) => { f(S, { money: -15, social: 15, habit: 2 }); remember(S, q, me(S), 'the night you met', 17, 6); return `You talk until they put the chairs up. ${q.name} writes a number on your actual hand.`; } },
     { label: 'Make conversation', run: (S, q) => { remember(S, q, me(S), 'the night you met', check(S, .5, 'charm') ? 12 : 1); return `You talk about nothing, and it's easy. ${q.name} is in your phone now, spelled wrong.`; } },
     { label: 'Not tonight', run: (S, q) => { rel(S, me(S), q).known = false; return 'You turn a page of a book you brought to a bar. Message received.'; } }] },
@@ -330,4 +331,4 @@ function beat(S, t) {
 function jail(S, t, extra = 0) { S.heat = 0; S.record = true; fx(S, me(S), { stress: 20, money: -100 }); const n = 2 + extra; skipDays(S, n, 'in jail'); story(S, `Spent ${n} days in jail`); return `${t} ${n} days and a $100 fine. You learn a card game.`; }
 function leave(S, q, t) { split(S, me(S), q); remember(S, q, me(S), 'how it ended', -28, -28); if (S.roommateId === q.id) later(S, 1, 'roommateLeaves', q.id); return t; }
 
-Object.assign(EVENTS, FAMILY_EVENTS);
+Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS);

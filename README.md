@@ -12,6 +12,8 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies: what's in the
 |---|---|
 | `js/data.js` | Traits, jobs, actions, homes, names, prices |
 | `js/events.js` | All the trouble: when it can happen, why, and what each choice does |
+| `js/places.js`, `js/place-events.js` | Going out to the gym, school and bar, meeting people, and moving house |
+| `js/goals.js` | Life goals |
 | `js/family.js`, `js/family-events.js` | Marriage, pregnancy, children, custody, and carrying on after a death |
 | `js/sim.js` | The rules. No DOM, seeded randomness, so it can run without a browser |
 | `js/render.js` | Draws the dollhouse and everyone in it |
