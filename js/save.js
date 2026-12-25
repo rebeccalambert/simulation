@@ -1,12 +1,12 @@
 // Everything lives in this phone's localStorage. Keys are prefixed because every project on a github.io account shares one storage area.
-import { SAVE_VERSION } from './sim.js';
+import { SAVE_VERSION, upgrade } from './sim.js';
 const K = { life: 'blp:life', past: 'blp:past', set: 'blp:settings' };
 let ok = true; const mem = {};
 const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return mem[k] ?? null; } };
 const put = (k, v) => { mem[k] = v; try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); ok = true; } catch { ok = false; } return ok; };
 const valid = s => s && s.v === SAVE_VERSION && s.people && s.people[s.playerId] && typeof s.day === 'number' && Array.isArray(s.log);
 export const working = () => ok;
-export const loadLife = () => { const s = get(K.life); return valid(s) ? s : null; };
+export const loadLife = () => { const s = get(K.life); return valid(s) ? upgrade(s) : null; };
 export const saveLife = S => put(K.life, S && { ...S, pops: [] });
 export const past = () => { const p = get(K.past); return Array.isArray(p) ? p : []; };
 export const addPast = e => put(K.past, [e, ...past()].slice(0, 40));

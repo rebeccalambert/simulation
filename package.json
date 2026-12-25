@@ -1,1 +1,1 @@
-{"name":"best-laid-plans","private":true,"type":"module","scripts":{"test":"node --test tests/sim.test.mjs","balance":"node tests/balance.mjs","start":"python3 -m http.server 8080"}}
+{"name":"best-laid-plans","private":true,"type":"module","scripts":{"test":"node --test tests/sim.test.mjs tests/family.test.mjs","balance":"node tests/balance.mjs","start":"python3 -m http.server 8080"}}

@@ -67,20 +67,29 @@ export const ACTIONS = {
   date:    { name: 'Out together', obj: 'door', away: true, mins: 150, fx: { fun: 26, social: 40, stress: -10, energy: -8 }, icon: '💞', block: true },
   rest:    { name: 'Doing absolutely nothing', obj: 'sofa', mins: 150, fx: { stress: -22, energy: 10, fun: 16 }, icon: '😌', pose: 'sit', block: true },
   hustle:  { name: 'Hustling', obj: 'desk', mins: 180, fx: { energy: -16, fun: -14, stress: 9 }, icon: '💻', pose: 'sit', block: true },
+  school:  { name: 'At school', obj: 'door', away: true, mins: 390, fx: {}, icon: '🎒', block: true },
+  toys:    { name: 'Playing', obj: 'sofa', mins: 45, fx: { fun: 30 }, icon: '🧸' },
+  adopt:   { name: 'Visit the adoption agency ($300)', obj: 'door', mins: 120, away: true, cost: 300, until: 960, fx: { stress: 5, energy: -6 }, icon: '📋' },
   listen:  { name: 'Talking', mins: 20, fx: {}, icon: '💬' },
 };
 
 export const SOCIALS = {
-  chat:    { name: 'Chat', mins: 25, icon: '💬' },
-  joke:    { name: 'Joke around', mins: 20, icon: '😂' },
-  deep:    { name: 'Talk about real things', mins: 45, icon: '🫂', min: 20 },
+  chat:    { name: 'Chat', mins: 25, icon: '💬', kid: [3, 17], any: true },
+  joke:    { name: 'Joke around', mins: 20, icon: '😂', kid: [3, 17], any: true },
+  deep:    { name: 'Talk about real things', mins: 45, icon: '🫂', min: 20, kid: [10, 17], any: true },
   gossip:  { name: 'Gossip', mins: 20, icon: '🤫' },
   flirt:   { name: 'Flirt', mins: 20, icon: '😏', romance: true },
   askout:  { name: 'Ask to make it official', mins: 20, icon: '💘', romance: true },
-  apology: { name: 'Apologize', mins: 20, icon: '🙏' },
+  apology: { name: 'Apologize', mins: 20, icon: '🙏', kid: [5, 17], any: true },
   borrow:  { name: 'Ask to borrow $60', mins: 15, icon: '💸' },
   argue:   { name: 'Have it out', mins: 20, icon: '🤬' },
   insult:  { name: 'Say something cruel', mins: 10, icon: '🖕' },
+  propose: { name: 'Propose ($120 ring)', mins: 25, icon: '💍', romance: true },
+  trybaby: { name: 'Try for a baby', mins: 30, icon: '💞', romance: true },
+  hold:    { name: 'Hold the baby', mins: 30, icon: '🍼', kid: [0, 2] },
+  play:    { name: 'Play together', mins: 40, icon: '🧸', kid: [3, 17] },
+  teach:   { name: 'Help with homework', mins: 45, icon: '✏️', kid: [5, 17] },
+  scold:   { name: 'Tell them off', mins: 10, icon: '☝️', kid: [4, 17] },
   breakup: { name: 'Break up', mins: 30, icon: '💔' },
 };
 
@@ -139,5 +148,5 @@ export const HOMES = {
 export const OBJ_ACTS = {
   bed: ['sleep', 'nap', 'scroll'], sofa: ['tv', 'scroll', 'gamble'], desk: ['study', 'gig', 'apply'], weights: ['workout'],
   fridge: ['snack'], stove: ['cook'], counter: ['coffee', 'drink'], toolbox: ['fix', 'tinker'], mirror: ['mirror'], shower: ['shower'],
-  door: ['walk', 'bar', 'clinic', 'group'],
+  door: ['walk', 'bar', 'clinic', 'group', 'adopt'],
 };

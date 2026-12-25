@@ -1,6 +1,8 @@
 // The simulation. Pure state in, state out: no DOM, no timers, seeded randomness.
 import { NEEDS, SKILLS, TRAITS, JOBS, EDU, EDU_CREDITS, ACTIONS, SOCIALS, NAMES, LAST, PRONOUNS, LOOKS, HOMES } from './data.js';
 import { EVENTS } from './events.js';
+import { couldConceive, folk, minor, baby, spouse, kidsHome, lives, isKin, randomBody, settle, sendAway, kidBed, setRent, divorce, lost, marry, maybeConceive, tend, familyNight, familyMorning, fillRoom } from './family.js';
+export { folk, minor, baby, spouse, kids, kidsHome, childrenOf, lives, kinship, heirs, continueAs } from './family.js';
 
 export const SAVE_VERSION = 1;
 export const DAY_START = 420;    // 7:00
@@ -31,7 +33,7 @@ function weighted(S, items) { // items: [value, weight]
 // ---------- lookups ----------
 export const me = S => S.people[S.playerId];
 export const P = (S, id) => S.people[id];
-export const others = S => Object.values(S.people).filter(p => p.alive && p.id !== S.playerId);
+export const others = S => folk(S).filter(p => !minor(S, p)); // adults only; folk() is everyone
 export const age = (S, p) => p.age0 + Math.floor((S.day - 1) / DAYS_PER_YEAR);
 export const has = (p, t) => p.traits.includes(t) || p.hidden === t;
 export const objs = S => HOMES[S.home].objs;
@@ -45,7 +47,8 @@ export const rel = (S, a, b) => {
   S.rels[k] ??= {};
   return (S.rels[k][j] ??= { aff: 0, trust: 40, attr: 0, mem: [], last: 0 });
 };
-export const wantsRomance = (S, p, q) => p.into.includes(q.pro || 'they') || (p.into.length > 0 && !q.pro);
+// The one gate for every kind of romance. Nobody under 18, no relatives, nobody who watched the other grow up.
+export const wantsRomance = (S, p, q) => age(S, p) >= 18 && age(S, q) >= 18 && !isKin(p, q) && !((p.born != null || q.born != null) && Math.abs(age(S, p) - age(S, q)) > 7) && p.into.includes(q.pro || 'they') || (p.into.length > 0 && !q.pro);
 
 // ---------- writing to the world ----------
 export function log(S, text, tone = '') { S.log.push({ d: S.day, m: Math.floor(S.minute), t: text, k: tone }); if (S.log.length > 140) S.log.splice(0, S.log.length - 140); }
@@ -80,18 +83,19 @@ export function trigger(S, id, who = null, data = null) { S.pending.push({ id, w
 export function loseJob(S, why) { const p = me(S); if (!p.job) return; story(S, `${why} (${JOBS[p.job.id].name}, ${JOBS[p.job.id].at})`); p.job = null; S.blocks = S.blocks.filter(b => b.act !== 'work'); if (p.act?.id === 'work') { p.act = null; p.where = 'home'; p.pos = { f: objs(S).door.f, x: objs(S).door.x }; } }
 export function setPartner(S, a, b) { a.partner = b.id; b.partner = a.id; if (a.id === S.playerId) { S.suspicion = 0; story(S, `Got together with ${b.name}`); } }
 export function split(S, a, b) {
-  a.partner = null; b.partner = null; S.suspicion = 0; S.affair = S.affair === b.id ? null : S.affair;
-  if (a.id === S.playerId || b.id === S.playerId) { const o = a.id === S.playerId ? b : a; o.ex = true; story(S, `Broke up with ${o.name}`); fx(S, me(S), { stress: 18, fun: -20 }); }
+  a.partner = null; b.partner = null; S.suspicion = 0; if (S.engaged) S.engaged = null; S.affair = S.affair === b.id ? null : S.affair;
+  if (a.id === S.playerId || b.id === S.playerId) { const o = a.id === S.playerId ? b : a; o.ex = true; if (o.spouse) divorce(S, o); else story(S, `Broke up with ${o.name}`); fx(S, me(S), { stress: 18, fun: -20 }); }
 }
 export function skipDays(S, n, reason) { S.skip = { n, reason }; }
 export function moveHome(S, home) {
-  S.home = home; S.broken = null; S.strikes = 0; S.rent = HOMES[home].rent; S.rentDay = S.day + RENT_EVERY;
-  if (home === 'motel') { const r = roommate(S); if (r) { r.where = 'away'; r.act = null; } S.roommateId = null; }
+  S.home = home; S.broken = null; S.strikes = 0; S.rentDay = S.day + RENT_EVERY;
+  if (home === 'motel') { const r = roommate(S); if (r) sendAway(r); S.roommateId = null; }
   S.visits = {};
-  for (const p of Object.values(S.people)) if (p.id !== S.playerId && p.where !== 'away') { p.where = 'away'; p.act = null; }
+  for (const p of Object.values(S.people)) if (p.id !== S.playerId && p.alive) { if (lives(S, p)) settle(S, p); else if (p.where !== 'away') sendAway(p); }
+  setRent(S);
   const p = me(S); p.where = 'home'; p.act = null; p.queue = []; p.pos = { f: objs(S).door.f, x: objs(S).door.x };
 }
-export function moveIn(S, p) { S.roommateId = p.id; p.where = 'home'; p.act = null; p.pos = { f: objs(S).bed2.f, x: objs(S).bed2.x }; rel(S, me(S), p).known = true; }
+export function moveIn(S, p) { S.roommateId = p.id; p.where = 'home'; p.act = null; p.pos = { f: objs(S).bed2.f, x: objs(S).bed2.x }; rel(S, me(S), p).known = true; setRent(S); }
 export function die(S, cause, line) {
   if (S.dead) return;
   const p = me(S); p.alive = false; p.act = null;
@@ -100,14 +104,14 @@ export function die(S, cause, line) {
 export function killNpc(S, q, cause) {
   if (!q.alive) return; q.alive = false; q.where = 'away'; q.act = null;
   const mate = partner(S, q) || (q.partner && P(S, q.partner)); if (mate) mate.partner = null; q.partner = null;
-  if (S.affair === q.id) S.affair = null; if (S.roommateId === q.id) S.roommateId = null; delete S.visits[q.id];
+  if (S.affair === q.id) S.affair = null; if (S.roommateId === q.id) S.roommateId = null; delete S.visits[q.id]; lost(S, q);
   if (rel(S, me(S), q).known) { story(S, `${q.name} died. ${cause}`); S.pending.push({ id: 'funeral', who: q.id, data: { cause } }); }
 }
 
 // ---------- making people ----------
 const randTraits = S => { const keys = Object.keys(TRAITS); const a = pick(S, keys); let b; do b = pick(S, keys); while (b === a || TRAITS[a].opposite === b); return [a, b]; };
-function hiddenTrait(S, traits) { return pick(S, Object.keys(TRAITS).filter(t => !traits.includes(t) && !traits.some(x => TRAITS[x].opposite === t))); }
-function person(S, o) {
+export function hiddenTrait(S, traits) { return pick(S, Object.keys(TRAITS).filter(t => !traits.includes(t) && !traits.some(x => TRAITS[x].opposite === t))); }
+export function makePerson(S, o) {
   const id = 'p' + (S.nextId++);
   const p = {
     id, name: '', last: pick(S, LAST), pro: 'they', role: '', age0: 20, look: {}, traits: [], hidden: null, revealed: false, into: ['she', 'he', 'they'],
@@ -122,8 +126,8 @@ export function makeNpc(S, role, o = {}) {
   const used = Object.values(S.people).map(p => p.name);
   const pool = NAMES[pro].filter(n => !used.includes(n));
   const my = me(S);
-  const p = person(S, {
-    pro, name: pool.length ? pick(S, pool) : pick(S, NAMES[pro]) + ' ' + 'II', role, age0: Math.max(18, age(S, my) + int(S, 0, 7)) - Math.floor((S.day - 1) / DAYS_PER_YEAR),
+  const p = makePerson(S, {
+    pro, name: pool.length ? pick(S, pool) : pick(S, NAMES[pro]) + ' ' + 'II', role, body: randomBody(S, pro), age0: Math.max(18, age(S, my) + int(S, 0, 7)) - Math.floor((S.day - 1) / DAYS_PER_YEAR),
     look: { skin: pick(S, LOOKS.skin), hair: pick(S, LOOKS.hair), style: pick(S, LOOKS.style), shirt: pick(S, LOOKS.shirt) },
     traits: randTraits(S), habit: chance(S, .25) ? int(S, 15, 40) : 0, stress: int(S, 10, 45),
     into: pick(S, [['she', 'he', 'they'], ['she', 'he', 'they'], ['she', 'they'], ['he', 'they']]), ...o,
@@ -135,14 +139,14 @@ export function makeNpc(S, role, o = {}) {
   a.attr = wantsRomance(S, my, p) ? int(S, 10, 70) : 0; b.attr = wantsRomance(S, p, my) && my.into.length ? int(S, 5, 65) : 0;
   return p;
 }
-export function newGame({ name, look, traits, into = ['she', 'he', 'they'], pro = 'they', seed }) {
+export function newGame({ name, look, traits, into = ['she', 'he', 'they'], pro = 'they', body = 'neither', seed }) {
   const S = {
     v: SAVE_VERSION, rng: seed | 0, nextId: 1, day: 1, minute: DAY_START, phase: 'morning', playerId: null, people: {}, rels: {},
     home: 'apartment', rent: HOMES.apartment.rent, rentDay: 1 + RENT_EVERY, strikes: 0, debt: 0, shark: 0, sharkDay: 0, broken: null,
     suspicion: 0, affair: null, heat: 0, chain: {}, sched: [], pending: [], cd: {}, event: null, outcome: null, visits: {},
-    blocks: [], wants: [], troubleAt: [], log: [], story: [], report: null, snap: null, dead: null, skip: null, drank: false, roommateId: null, motherAlive: true, pops: [],
+    blocks: [], wants: [], troubleAt: [], log: [], story: [], report: null, snap: null, dead: null, skip: null, drank: false, engaged: null, weddingDay: 0, neglect: 0, gen: 1, line: [], from: 18, roommateId: null, motherAlive: true, pops: [],
   };
-  const p = person(S, { name, look, traits: [...traits], pro, into, age0: 18, money: 150, role: 'you' });
+  const p = makePerson(S, { name, look, traits: [...traits], pro, into, body, age0: 18, money: 150, role: 'you' });
   S.playerId = p.id; p.hidden = hiddenTrait(S, traits); p.where = 'home'; p.pos = { f: 0, x: 80 };
   p.job = { id: 'dish', perf: 50, level: 0, days: 0 };
   for (const t of traits) { if (t === 'reckless') p.skills.charm += 3; if (t === 'ambitious') p.skills.smarts += 4; if (t === 'anxious') p.skills.smarts += 3; if (t === 'romantic') p.skills.charm += 4; if (t === 'hothead') p.skills.fitness += 4; if (t === 'loyal') p.skills.handiness += 3; }
@@ -160,6 +164,7 @@ const WANTS = [ // [trait or null, action, text, condition]
   ['anxious', 'shower', 'Take a very long shower'], ['anxious', 'walk', 'Get out of your own head: go for a walk'], ['reckless', 'gamble', 'Put $20 on something stupid'], ['reckless', 'bar', 'Go to The Wet Sock'],
   ['romantic', 'flirt', 'Flirt with {n}', 'crush'], ['jealous', 'deep', 'Find out what {n} is really thinking', 'close'], ['hothead', 'argue', 'Have it out with {n}', 'enemy'], ['hothead', 'workout', 'Lift something heavy, angrily'],
   ['loyal', 'deep', 'Check in on {n} properly', 'close'], ['loyal', 'chat', 'Catch up with {n}', 'close'],
+  [null, 'play', 'Do something with {n}', 'kid'], ['romantic', 'propose', 'Ask {n} to marry you', 'marry'],
   [null, 'cook', 'Eat something that isn\'t from a packet'], [null, 'walk', 'See the sky'], [null, 'tv', 'Watch one episode'], [null, 'joke', 'Make {n} laugh', 'home'],
 ];
 function makeWants(S) {
@@ -168,9 +173,11 @@ function makeWants(S) {
     if (t && !has(p, t)) continue;
     let who = null;
     if (cond) {
+      if (cond === 'kid') { const c = kidsHome(S).filter(k => !baby(S, k)); if (!c.length) continue; who = pick(S, c); }
+      else if (cond === 'marry') { who = partner(S); if (!who || p.spouse || S.engaged || rel(S, p, who).aff < 45) continue; } else {
       const near = others(S).filter(q => q.where !== 'away' || cond !== 'home').filter(q => rel(S, p, q).known);
       const c = near.filter(q => { const r = rel(S, p, q); return cond === 'home' ? q.id === S.roommateId : cond === 'close' ? r.aff > 15 : cond === 'enemy' ? r.aff < 0 : wantsRomance(S, p, q) && r.attr > 30; });
-      if (!c.length) continue; who = pick(S, c);
+      if (!c.length) continue; who = pick(S, c); }
     }
     list.push([{ act, who: who?.id || null, text: text.replace('{n}', who?.name || ''), trait: t, done: false }, t ? 3 : 1]);
   }
@@ -184,12 +191,12 @@ function satisfy(S, act, who) {
 }
 
 // ---------- the shape of a day ----------
-function beginDay(S) {
+export function beginDay(S, hold = false) {
   const p = me(S);
   S.minute = DAY_START; S.phase = 'morning'; S.blocks = []; S.drank = false; S.visits = {}; S.report = null;
   p.where = 'home'; p.act = null; p.queue = []; p.acts = {}; p.pos = { f: objs(S).bed.f, x: objs(S).bed.x + 20 };
-  for (const q of others(S)) { q.act = null; q.queue = []; q.acts = {}; q.where = q.id === S.roommateId ? 'home' : 'away'; if (q.where === 'home') q.pos = { f: objs(S).bed2.f, x: objs(S).bed2.x }; }
-  S.snap = { money: p.money, debt: S.debt, shark: S.shark, health: p.health, stress: p.stress, perf: p.job?.perf ?? null, skills: { ...p.skills }, logAt: S.log.length ? S.log[S.log.length - 1] : null, rels: Object.fromEntries(others(S).map(q => [q.id, rel(S, q, p).aff])) };
+  for (const q of folk(S)) { q.acts = {}; if (lives(S, q)) settle(S, q); else sendAway(q); }
+  S.snap = { money: p.money, debt: S.debt, shark: S.shark, health: p.health, stress: p.stress, perf: p.job?.perf ?? null, skills: { ...p.skills }, logAt: S.log.length ? S.log[S.log.length - 1] : null, rels: Object.fromEntries(folk(S).map(q => [q.id, rel(S, q, p).aff])) };
   makeWants(S);
   S.troubleAt = S.day === 1 ? [int(S, 800, 880)] : [int(S, 560, 1000)];
   if (S.day > 2 && chance(S, .4)) S.troubleAt.push(int(S, 1080, 1290));
@@ -198,12 +205,13 @@ function beginDay(S) {
     if (p.money >= S.rent) { p.money -= S.rent; S.strikes = 0; log(S, `Rent paid: $${S.rent}.`); S.rentDay = S.day + RENT_EVERY; }
     else trigger(S, 'rentLate');
   }
+  familyMorning(S);
   if (S.debt > 0) S.debt = Math.ceil(S.debt * 1.025);
   if (S.debt > 900) trigger(S, 'debtCollector');
   if (S.shark > 0 && S.day >= S.sharkDay) trigger(S, 'shark');
   const due = S.sched.filter(e => e.d <= S.day); S.sched = S.sched.filter(e => e.d > S.day);
   for (const e of due) if (!e.who || P(S, e.who)?.alive || EVENTS[e.id].ghost) trigger(S, e.id, e.who, e.data);
-  pump(S);
+  if (!hold) pump(S);
 }
 
 export function focusOptions(S) {
@@ -235,7 +243,7 @@ export function setPlan(S, { focus, arg = null, sick = false }) {
   S.blocks.sort((a, b) => a.start - b.start);
   S.phase = 'day';
 }
-const planFor = (S, q) => { if (q.id !== S.roommateId || !q.job) return null; const j = JOBS[q.job.id]; return S.minute >= j.start && S.minute < j.end ? j : null; };
+const planFor = (S, q) => { if (!lives(S, q)) return null; if (minor(S, q)) return age(S, q) >= 5 && S.minute >= 510 && S.minute < 900 ? { end: 900 } : null; if (!q.job) return null; const j = JOBS[q.job.id]; return S.minute >= j.start && S.minute < j.end ? j : null; };
 
 // ---------- acting ----------
 export function startAct(S, p, id, o = {}) {
@@ -247,6 +255,9 @@ export function reason(S, id, who = null) { // why the player cannot do this now
   if (SOCIALS[id]) {
     const q = P(S, who), r = rel(S, p, q);
     if (!q.alive) return 'They\'re dead';
+    const a = SOCIALS[id], y = age(S, q); if (minor(S, q) ? !a.kid || y < a.kid[0] || y > a.kid[1] : a.kid && !a.any) return 'Not with them';
+    if (id === 'propose') return p.partner !== q.id ? 'You\'re not together' : p.spouse ? 'Already married' : S.engaged ? 'Already engaged' : p.money < 120 ? 'A ring is $120' : null;
+    if (id === 'trybaby') return p.partner !== q.id ? 'You\'re not together' : p.preg || q.preg ? 'Already expecting' : null;
     if (id === 'deep' && r.aff < 20) return 'You\'re not close enough';
     if (id === 'flirt' && !wantsRomance(S, p, q)) return 'Not your type';
     if (id === 'askout') return !wantsRomance(S, p, q) ? 'Not your type' : p.partner === q.id ? 'Already official' : p.partner ? 'You\'re with someone' : null;
@@ -258,6 +269,7 @@ export function reason(S, id, who = null) { // why the player cannot do this now
   if (a.until && S.minute > a.until) return 'Closed for today';
   if (id === 'fix' && !S.broken) return 'Nothing is broken. Yet';
   if (id === 'sleep' && S.minute < 1200) return 'Too early. Try a nap';
+  if (id === 'adopt') return S.adopting ? 'You\'re on the list' : S.home === 'motel' ? 'They won\'t place a child at the Sleep Eazy' : !p.job ? 'You need a job first' : S.record ? 'Not with your record' : p.money < 300 ? 'You need $300' : age(S, p) < 21 ? 'You have to be 21' : p.where !== 'home' ? 'You\'re out' : null;
   if (id === 'group' && p.habit < 20) return 'You don\'t need this (yet)';
   if ((a.away) && p.where !== 'home') return 'You\'re out';
   return null;
@@ -291,8 +303,8 @@ function place(S, p) { // where the current action happens
   const O = objs(S), a = p.act;
   if (a.soc) { const q = P(S, a.who); if (!q || q.where !== 'home') return null; const side = p.pos.x <= q.pos.x ? -1 : 1; let x = q.pos.x + side * 30; if (x < 18) x = q.pos.x + 30; if (x > 340) x = q.pos.x - 30; return { f: q.pos.f, x }; }
   if (a.id === 'listen') return { ...p.pos };
-  let o = ACTIONS[a.id].obj; if (o === 'bed' && p.id === S.roommateId) o = 'bed2';
-  if (p.id !== S.playerId && p.id !== S.roommateId && o === 'bed') o = 'sofa';
+  let o = ACTIONS[a.id].obj; if (o === 'bed' && minor(S, p)) { const b = kidBed(S, p); return { f: b.f, x: b.x }; } if (o === 'bed' && p.id === S.roommateId) o = 'bed2';
+  if (o === 'bed' && !lives(S, p)) o = 'sofa'; if (o === 'bed' && p.id === me(S).spouse) return { f: O.bed.f, x: O.bed.x + 13 };
   return { f: O[o].f, x: O[o].x };
 }
 const WALK = 13;
@@ -323,6 +335,7 @@ function finish(S, p, aborted = false) {
   if (a.id === 'drink' || a.id === 'bar') S.drank = true;
   if (a.id === 'fix') { if (chance(S, .45 + p.skills.handiness / 90)) { log(S, `Fixed the ${S.broken}. Actually fixed it.`, 'good'); S.broken = null; fx(S, p, { stress: -8 }); } else { log(S, `The ${S.broken} is still broken, and now it makes a noise.`, 'bad'); fx(S, p, { stress: 7 }); } }
   if (a.id === 'clinic') { if (S.chain.lump) { S.chain.lump = 0; S.chain.treated = true; log(S, 'They caught it early. You sat in the parking lot for a while.', 'good'); story(S, 'Caught an illness early'); } else log(S, 'Patched up at the clinic.'); }
+  if (a.id === 'adopt') { S.adopting = true; log(S, 'You filled in forty pages. Now you wait.'); later(S, int(S, 3, 6), 'adoptAnswer'); }
   if (a.id === 'class') { p.credits++; const need = EDU_CREDITS[p.edu]; if (need && p.credits >= need) { p.edu++; log(S, `You earned a ${EDU[p.edu].toLowerCase()}!`, 'good'); story(S, `Earned a ${EDU[p.edu].toLowerCase()}`); fx(S, p, { stress: -20 }); } }
   if (a.id === 'bar') { if (chance(S, .4) && others(S).filter(q => rel(S, p, q).known).length < 9) trigger(S, 'barMeet'); else if (chance(S, .25)) trigger(S, 'barFight'); }
   if (a.id === 'apply') interview(S, a.arg);
@@ -341,14 +354,17 @@ function interview(S, id) {
 }
 function dateResult(S, q) {
   const p = me(S), r = rel(S, q, p), m = rel(S, p, q); const isP = p.partner === q.id;
+  if (minor(S, q)) { charge(S, 20); tend(S, q, p, 38, p.stress > 75 ? 5 : 12); r.mem.unshift({ d: S.day, t: 'the day you spent together', w: 12 }); r.mem.length = Math.min(10, r.mem.length); log(S, `A whole day with ${q.name}. ${q.name} fell asleep on the bus home.`, 'good'); return; }
   const good = chance(S, clamp(.6 + r.aff / 300 + p.skills.charm / 300 - (p.stress > 70 ? .2 : 0) - (p.needs.energy < 25 ? .15 : 0), .1, .95));
   charge(S, 30); r.last = m.last = S.day; r.known = m.known = true;
-  if (good) { remember(S, q, p, 'a really good evening', isP ? 9 : 12, 6); m.aff = clamp(m.aff + 10, -100, 100); if (r.attr > 20 && m.attr > 20) { r.attr = clamp(r.attr + 6); m.attr = clamp(m.attr + 6); } log(S, `A genuinely good evening with ${q.name}.`, 'good'); }
+  if (good) { remember(S, q, p, 'a really good evening', isP ? 9 : 12, 6); m.aff = clamp(m.aff + 10, -100, 100); if (r.attr > 20 && m.attr > 20) { r.attr = clamp(r.attr + 6); m.attr = clamp(m.attr + 6); } log(S, `A genuinely good evening with ${q.name}.`, 'good'); if (isP || S.affair === q.id) maybeConceive(S, q, .16); }
   else { remember(S, q, p, pick(S, ['you checking your phone all night', 'that thing you said to the waiter', 'you talking about yourself for two hours']), -5); m.aff -= 3; fx(S, p, { stress: 6 }); log(S, `The evening with ${q.name} was a bit of a disaster.`, 'bad'); }
 }
 
 export function social(S, a, b, kind) {
-  if (!b) return; const ra = rel(S, a, b), rb = rel(S, b, a); ra.last = rb.last = S.day; ra.known = rb.known = true;
+  if (!b) return; if (SOCIALS[kind].kid && minor(S, b) && !['chat', 'joke', 'deep', 'apology'].includes(kind)) return parenting(S, a, b, kind);
+  if (minor(S, b)) b.care = clamp(b.care + 8);
+  const ra = rel(S, a, b), rb = rel(S, b, a); ra.last = rb.last = S.day; ra.known = rb.known = true;
   const mine = a.id === S.playerId, toMe = b.id === S.playerId, n = mine ? 'You' : a.name, m = toMe ? 'you' : b.name, you = mine ? 'you' : a.name;
   let odds = clamp(.62 + rb.aff / 260 + a.skills.charm / 280 - b.stress / 420 - (a.stress > 75 ? .12 : 0), .08, .96);
   const both = (x, t = 0) => { ra.aff = clamp(ra.aff + x * .8, -100, 100); rb.aff = clamp(rb.aff + x, -100, 100); ra.trust = clamp(ra.trust + t); rb.trust = clamp(rb.trust + t); };
@@ -378,17 +394,26 @@ export function social(S, a, b, kind) {
     case 'borrow': if (rb.loan) { both(-6, -6); say(`"You still owe me from last time," says ${b.name}.`, 'bad'); } else if (chance(S, clamp(rb.aff / 90 + rb.trust / 260 - .1, 0, .9))) { a.money += 60; rb.loan = 60; pop(S, a.id, '+$60'); later(S, int(S, 4, 6), 'loanDue', b.id); say(`${b.name} lent you $60. They'll remember.`, 'good'); } else { both(-4, -3); fx(S, a, { stress: 6 }); say(`${b.name} says money's tight. It isn't.`, 'bad'); } break;
     case 'argue': { fx(S, a, { stress: has(a, 'hothead') ? -14 : 8 }); fx(S, b, { stress: 14 }); if (ok && rb.trust > 45) { both(-2, 5); say(`${n} and ${m} had it out. It actually cleared the air.`); pop(S, b.id, '😤'); } else { remember(S, b, a, mine ? 'a screaming match' : 'that argument', -13, -6); ra.aff -= 7; pop(S, a.id, '🤬'); pop(S, b.id, '🤬'); say(mine ? `Huge fight with ${b.name}.` : `${a.name} picked a fight with you.`, 'bad'); } break; }
     case 'insult': remember(S, b, a, pick(S, ['what you said about their life', 'being called a waste of rent', 'that crack about their family']), -22, -10); ra.aff -= 5; fx(S, b, { stress: 16 }); fx(S, a, { stress: -6 }); pop(S, b.id, '😢'); pop(S, a.id, '😈'); say(`You said something to ${b.name} that you can't take back.`, 'bad'); break;
+    case 'propose': { a.money -= 120; if (chance(S, clamp((rb.aff - 25) / 70 + (rb.trust - 40) / 200 + (has(b, 'romantic') ? .15 : 0) - (has(b, 'reckless') ? .1 : 0), 0, .96))) { S.engaged = b.id; S.weddingDay = S.day + 2; both(14, 8); pop(S, a.id, '💍'); pop(S, b.id, '😭'); log(S, `${b.name} said yes. The wedding is in two days.`, 'good'); story(S, `Got engaged to ${b.name}`); fx(S, a, { stress: -15, fun: 25 }); } else { both(-6, -3); fx(S, a, { stress: 20 }); a.money += 70; pop(S, a.id, '💔'); log(S, `${b.name} said "not yet" and looked at the ring like it was a bill. The shop gave you $70 back.`, 'bad'); } break; }
+    case 'trybaby': { if (!chance(S, clamp(.25 + rb.aff / 130 + (has(b, 'loyal') ? .15 : 0) - (has(b, 'reckless') ? .15 : 0), .05, .95))) { both(-3); pop(S, b.id, '😶'); log(S, `${b.name} isn't ready for a child. The question stays in the room.`, 'bad'); break; } both(4, 3); pop(S, a.id, '💞'); pop(S, b.id, '💞'); if (!couldConceive(S, a, b)) log(S, `You both want this. It can't happen the usual way for you two. There's an adoption agency across town.`); else { log(S, `You and ${b.name} decided to try.`, 'good'); maybeConceive(S, b, .45); } break; }
     case 'breakup': split(S, a, b); remember(S, b, a, 'you breaking up', -30, -15); log(S, `You ended it with ${b.name}.`, 'bad'); pop(S, b.id, '💔'); if (S.roommateId === b.id) later(S, 1, 'roommateLeaves', b.id); break;
   }
+}
+function parenting(S, a, k, kind) {
+  const d = { hold: [22, 3, '🍼'], play: [20, 5, '🧸'], teach: [14, 3, '✏️'], scold: [2, -7, '😠'] }[kind], sour = a.stress > 78 && kind !== 'scold';
+  tend(S, k, a, d[0], sour ? 0 : d[1]); fx(S, a, { social: 8, stress: kind === 'hold' ? -2 : -4, energy: -3 }); fx(S, k, { fun: kind === 'play' ? 25 : 0, social: 15 }); pop(S, k.id, sour ? '😟' : d[2]);
+  if (kind === 'play') fx(S, a, { fun: 10 }); if (kind === 'teach') for (const s of ['smarts', 'handiness', 'charm']) gain(S, k, s, .5 + a.skills[s] / 60);
+  if (kind === 'scold' && a.id === S.playerId) { log(S, `You told ${k.name} off. ${k.name} went very quiet.`); k.behave = S.day; }
 }
 export function maybeReveal(S, p) { const m = me(S); if (!m.revealed && chance(S, p)) trigger(S, 'reveal'); }
 
 // ---------- autonomy: everyone, including you, runs on this ----------
 function decide(S, p) {
-  const mine = p.id === S.playerId, res = mine || p.id === S.roommateId, n = p.needs, list = [];
+  const mine = p.id === S.playerId, res = lives(S, p), n = p.needs, list = [];
   const u = k => ((100 - n[k]) / 100) ** 2;
   const done = id => (p.acts?.[id] || 0);
   const add = (id, w) => { const a = ACTIONS[id]; if (mine && (reason(S, id))) return; if (!mine && a.cost > 15) return; list.push([[id], w / (1 + done(id) * .8)]); };
+  if (minor(S, p)) return kidDecide(S, p, u);
   if (res && (S.minute >= 1380 || (S.minute >= 1290 && n.energy < 40) || (S.minute >= 1200 && n.energy < 8))) { startAct(S, p, 'sleep'); return; }
   if (res) {
     if (n.hunger < 65) { add('snack', u('hunger') * (p.money < 25 ? 3 : 1.6)); add('cook', u('hunger') * 3.4 * (n.energy < 20 ? .4 : 1)); }
@@ -401,6 +426,7 @@ function decide(S, p) {
   for (const q of Object.values(S.people)) {
     if (q.id === p.id || q.where !== 'home' || !q.alive || q.act?.id === 'sleep' || q.act?.soc || q.act?.id === 'listen') continue;
     const r = rel(S, p, q), w = u('social') * 1.8 + .12; const so = (id, k) => list.push([[id, q.id], w * k]);
+    if (minor(S, q)) { if (res && p.id !== S.roommateId) list.push([[baby(S, q) ? 'hold' : 'play', q.id], .15 + ((100 - q.care) / 100) ** 2 * (mine ? 1.3 : 1.6)]); continue; }
     if (r.aff < -18) { so('argue', (has(p, 'hothead') ? 1.4 : .25) * (1 + p.stress / 80)); continue; }
     so('chat', 1); so('joke', .7); if (r.aff > 30) so('deep', .5);
     const taken = p.partner && p.partner !== q.id;
@@ -410,7 +436,14 @@ function decide(S, p) {
   startAct(S, p, c[0], { who: c[1] });
 }
 
+function kidDecide(S, p, u) {
+  if (S.minute >= (age(S, p) > 12 ? 1350 : 1260)) return startAct(S, p, 'sleep');
+  const list = [[['tv'], .3 + u('fun')], [['toys'], age(S, p) < 13 ? .5 + u('fun') : 0], [['scroll'], age(S, p) > 11 ? .5 : 0], [['snack'], u('hunger') * 3], [['study'], has(p, 'ambitious') && age(S, p) > 7 ? .4 : .05]];
+  for (const q of Object.values(S.people)) if (q.id !== p.id && q.alive && q.where === 'home' && !baby(S, q) && !q.act?.soc && !q.act?.block && !['sleep', 'listen'].includes(q.act?.id) && lives(S, q)) list.push([[chance(S, .5) ? 'chat' : 'joke', q.id], .25 + u('social')]);
+  const c = weighted(S, list); startAct(S, p, c[0], { who: c[1] });
+}
 function tick(S, p) {
+  if (baby(S, p)) return;
   const mine = p.id === S.playerId, n = p.needs, away = p.where === 'out';
   n.hunger = clamp(n.hunger - .078); n.energy = clamp(n.energy - .058); n.fun = clamp(n.fun - .05); n.social = clamp(n.social - .042 * (has(p, 'loyal') || has(p, 'romantic') ? 1.2 : 1));
   let s = -.008; if (n.hunger < 20) s += .05; if (n.energy < 18) s += .04; if (n.fun < 18) s += .03; if (n.social < 15) s += .025;
@@ -427,8 +460,8 @@ function tick(S, p) {
       startAct(S, p, b.act, { arg: b.arg, mins, end: b.act === 'work' ? b.end : null, by: 'plan', block: true });
       const q = b.act === 'date' && P(S, b.arg); if (q) { q.act = null; if (q.where === 'home') { q.where = 'out'; } q.busyWith = p.id; }
     }
-  } else { const j = planFor(S, p); if (j && p.act?.id !== 'work' && p.where === 'home') { finish(S, p, true); startAct(S, p, 'work', { end: j.end, by: 'plan', block: true }); } }
-  if (p.busyWith) { if (!me(S).act || me(S).act.id !== 'date') { p.busyWith = null; if (p.id === S.roommateId) { p.where = 'home'; p.pos = { f: objs(S).door.f, x: objs(S).door.x }; } else p.where = 'away'; } else return; }
+  } else { const j = planFor(S, p); if (j && !['work', 'school'].includes(p.act?.id) && p.where === 'home') { finish(S, p, true); startAct(S, p, minor(S, p) ? 'school' : 'work', { end: j.end, by: 'plan', block: true }); } }
+  if (p.busyWith) { if (!me(S).act || me(S).act.id !== 'date') { p.busyWith = null; if (lives(S, p)) { p.where = 'home'; p.pos = { f: objs(S).door.f, x: objs(S).door.x }; } else p.where = 'away'; } else return; }
   if (!p.act) { if (away) p.where = 'home'; if (mine && p.queue.length) { const q = p.queue.shift(); if (!reason(S, q.id, q.who)) startAct(S, p, q.id, q); else return; } else decide(S, p); }
   const a = p.act; if (!a) return; const d = a.soc ? SOCIALS[a.id] : ACTIONS[a.id];
   if (a.phase === 'go') {
@@ -473,26 +506,26 @@ export function pump(S) {
   while (!S.event && !S.outcome && !S.dead && S.pending.length) {
     const e = S.pending.shift(), def = EVENTS[e.id];
     if (e.who && !P(S, e.who)?.alive && !def.ghost) continue;
-    if (def.ok && !def.ok(S, P(S, e.who))) continue;
+    if (def.ok && !def.ok(S, P(S, e.who), e)) continue;
     S.cd[e.id] = S.day + (def.cd ?? 6); (S.seen ??= {})[e.id] = (S.seen[e.id] || 0) + 1; S.event = e;
     def.enter?.(S, P(S, e.who), e);
   }
 }
 export function viewEvent(S) {
   const e = S.event, d = EVENTS[e.id], who = P(S, e.who), v = x => typeof x === 'function' ? x(S, who, e) : x;
-  return { title: v(d.title), text: v(d.text), because: v(d.because) || null, who, forced: !!d.forced, choices: d.choices.map((c, i) => ({ i, label: v(c.label), hint: v(c.hint) || '', off: c.off ? v(c.off) : null })).filter((c, i) => !d.choices[i].if || d.choices[i].if(S, who, e)) };
+  return { title: v(d.title), text: v(d.text), because: v(d.because) || null, who, forced: !!d.forced, choices: d.choices.map((c, i) => [c, i]).filter(([c]) => !c.if || c.if(S, who, e)).map(([c, i]) => ({ i, label: v(c.label), hint: v(c.hint) || '', off: c.off ? v(c.off) : null })) };
 }
 export function resolve(S, i) {
   const e = S.event, d = EVENTS[e.id], who = P(S, e.who), c = d.choices[i], p = me(S);
   if (!c || (c.off && c.off(S, who, e)) || (c.if && !c.if(S, who, e))) return;
-  const b = { money: p.money, debt: S.debt + S.shark, stress: p.stress, health: p.health, energy: p.needs.energy, perf: p.job?.perf, aff: Object.fromEntries(others(S).map(q => [q.id, rel(S, q, p).aff])) };
+  const b = { money: p.money, debt: S.debt + S.shark, stress: p.stress, health: p.health, energy: p.needs.energy, perf: p.job?.perf, aff: Object.fromEntries(folk(S).map(q => [q.id, rel(S, q, p).aff])) };
   S.event = null;
   const title = typeof d.title === 'function' ? d.title(S, who, e) : d.title;
   const text = c.run(S, who, e); const out = [];
   const diff = (n, l, good, unit = '') => { n = Math.round(n); if (n) out.push({ t: `${l} ${n > 0 ? '+' : '−'}${unit}${Math.abs(n)}`, good: good ? n > 0 : n < 0 }); };
   diff(p.money - b.money, 'Cash', true, '$'); diff(S.debt + S.shark - b.debt, 'Debt', false, '$'); diff(p.stress - b.stress, 'Stress', false); diff(p.health - b.health, 'Health', true); diff(p.needs.energy - b.energy, 'Energy', true);
   if (p.job && b.perf != null) diff(p.job.perf - b.perf, 'Standing at work', true);
-  for (const q of others(S)) if (q.id in b.aff) diff(rel(S, q, p).aff - b.aff[q.id], q.name, true);
+  for (const q of folk(S)) if (q.id in b.aff) diff(rel(S, q, p).aff - b.aff[q.id], q.name, true);
   log(S, `${title}: ${String(text).split(/(?<=[.!?])\s/)[0]}`, 'event');
   if (!S.dead) S.outcome = { title, text, deltas: out };
   if (p.health <= 0 && !S.dead) die(S, 'Your body gave out', 'You ran it into the ground, and the ground won.');
@@ -503,6 +536,7 @@ function doSkip(S) { // jail, hospital: days pass without you
   const { n, reason } = S.skip; S.skip = null; const p = me(S);
   for (let i = 0; i < n; i++) { for (const q of others(S)) { const r = rel(S, q, p); r.aff *= .97; } }
   if (p.job) { p.job.perf = clamp(p.job.perf - 14 * n); if (p.job.perf < 12) loseJob(S, 'Lost the job while away'); }
+  for (const k of kidsHome(S)) k.care = clamp(k.care - (spouse(S) ? 6 : 24) * n);
   p.needs = { hunger: 60, energy: 80, fun: 25, social: 30 }; p.habit = clamp(p.habit - 12 * n); log(S, `${n} days gone: ${reason}.`, 'bad');
   S.day += n - 1; nightly(S); S.minute = DAY_START; S.phase = 'night'; report(S);
 }
@@ -538,7 +572,8 @@ function nightly(S) {
   p.health = clamp(p.health + (n.energy > 55 ? 2.4 : -1.2) + (n.hunger > 22 ? 1.6 : -2.5) - (p.stress > 80 ? 1.8 : 0) - p.habit / 28 + p.skills.fitness / 60 - (S.chain.lump ? 3.5 : 0) - Math.max(0, a - 50) * .07);
   if (!S.drank) { if (p.habit > 50) { fx(S, p, { stress: 9 }); log(S, 'You didn\'t drink today. Your hands noticed.'); } p.habit = clamp(p.habit - 1.6); }
   if (S.suspicion > 0) S.suspicion = clamp(S.suspicion - 2); S.heat = clamp(S.heat - 2);
-  if (S.affair && partner(S)) S.suspicion = clamp(S.suspicion + (has(partner(S), 'jealous') ? 11 : 6));
+  if (S.affair && partner(S)) S.suspicion = clamp(S.suspicion + (has(partner(S), 'jealous') ? 11 : 6) * (p.spouse ? 1.6 : 1));
+  familyNight(S);
   for (const q of others(S)) {
     const r = rel(S, q, p), m = rel(S, p, q); r.aff *= .988; m.aff *= .99;
     if (p.partner === q.id && S.day - (r.last || 0) > 3) { r.aff -= 4; }
@@ -547,7 +582,7 @@ function nightly(S) {
   if (a >= 60 && chance(S, ((a - 58) ** 2) / 9000)) return die(S, 'Old age', `You made it to ${a}, which is more than anyone at ${JOBS.dish.at} predicted.`);
   if (p.health <= 0) return die(S, 'Your body gave out', p.habit > 60 ? 'The drinking had been keeping a tab, and it came due.' : 'You kept meaning to take better care of yourself.');
 }
-function npcLife(S, q) { // everyone else's plans fall apart too
+export function npcLife(S, q) { // everyone else's plans fall apart too
   const known = rel(S, me(S), q).known, tell = t => { if (known) (S.news ??= []).push(t); };
   q.stress = clamp(q.stress + int(S, -8, 8) + (q.job ? 0 : 3)); q.habit = clamp(q.habit + (q.stress > 70 ? 2 : -1)); q.health = clamp(q.health + 1 - q.habit / 45 - Math.max(0, age(S, q) - 55) * .1);
   for (const k of NEEDS) q.needs[k] = clamp(q.needs[k] + 45);
@@ -563,8 +598,8 @@ function report(S) {
   add('Cash', p.money - s.money, true, '$'); add('Debt', S.debt + S.shark - s.debt - s.shark, false, '$'); add('Health', p.health - s.health, true); add('Stress', p.stress - s.stress, false);
   if (p.job && s.perf != null) add('Standing at work', p.job.perf - s.perf, true);
   for (const k of SKILLS) add(LABELS[k], p.skills[k] - s.skills[k], true);
-  const feel = others(S).filter(q => q.id in s.rels).map(q => ({ id: q.id, name: q.name, d: Math.round(rel(S, q, p).aff - s.rels[q.id]) })).filter(x => Math.abs(x.d) >= 3).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 4);
-  S.report = { rows, feel, log: S.log.filter(l => l.d === S.day && l.k).slice(-7), news: S.news || [], slept: S.slept, mad: others(S).filter(q => rel(S, q, p).known && rel(S, q, p).aff < -15).map(q => ({ name: q.name, why: rel(S, q, p).mem.find(m => m.w < 0 && !m.s)?.t || 'general reasons' })).slice(0, 3) };
+  const feel = folk(S).filter(q => q.id in s.rels).map(q => ({ id: q.id, name: q.name, d: Math.round(rel(S, q, p).aff - s.rels[q.id]) })).filter(x => Math.abs(x.d) >= 3).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 4);
+  S.report = { rows, feel, log: S.log.filter(l => l.d === S.day && l.k).slice(-7), news: S.news || [], slept: S.slept, mad: folk(S).filter(q => rel(S, q, p).known && rel(S, q, p).aff < -15).map(q => ({ name: q.name, why: rel(S, q, p).mem.find(m => m.w < 0 && !m.s)?.t || 'general reasons' })).slice(0, 3) };
   S.news = [];
 }
 const LABELS = { smarts: 'Smarts', charm: 'Charm', fitness: 'Fitness', handiness: 'Handiness' };
@@ -585,7 +620,18 @@ export function brewing(S) {
   if (S.chain.lump) add('That thing you\'re ignoring', 'It hasn\'t gone away. The clinic is $90.', true);
   const q = partner(S); if (q) { if (S.suspicion > 28) add(`${q.name} suspects something`, 'Questions are being asked.', S.suspicion > 60); if (S.day - (rel(S, q, p).last || 0) > 2) add(`${q.name} feels ignored`, 'Spend time together.'); if (rel(S, q, p).aff < 5) add(`${q.name} is pulling away`, 'This is how it ends.', true); }
   if (S.heat > 15) add('The police are curious', 'About something you did.', S.heat > 45);
+  if (p.preg) add('You\'re pregnant', `Due in ${Math.max(1, p.preg.due - S.day)} days. Babies cost about $18 a day.`);
+  for (const x of others(S)) if (x.preg?.by === p.id && x.preg.told) add(`${x.name} is pregnant`, `Due in ${Math.max(1, x.preg.due - S.day)} days.`);
+  if (S.engaged) add('A wedding is coming', `In ${Math.max(1, S.weddingDay - S.day)} days. It won't be free.`);
+  for (const k of kidsHome(S)) if (k.care < 32) add(`${k.name} needs you`, k.care < 14 ? 'Somebody will report this.' : 'Play, talk, or just be around.', k.care < 14);
+  for (const k of folk(S)) if (minor(S, k) && k.parents.includes(p.id) && k.livesWith !== p.id && S.day - (rel(S, k, p).last || 0) > 4) add(`${k.name} hasn't seen you lately`, 'Spend a day together, or lose them.');
   if (S.broken) add(`Broken ${S.broken}`, 'It gets worse if you leave it.');
   if (p.needs.energy < 22) add('Exhausted', 'This is when accidents happen.');
   return out;
+}
+
+// Lives saved before the family update don't have these fields.
+export function upgrade(S) {
+  for (const p of Object.values(S.people)) p.body ??= p.id === S.playerId ? null : p.pro === 'she' ? 'carry' : p.pro === 'he' ? 'sire' : 'neither';
+  S.gen ??= 1; S.line ??= []; S.from ??= 18; S.neglect ??= 0; S.engaged ??= null; S.weddingDay ??= 0; return S;
 }

@@ -12,13 +12,14 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies: what's in the
 |---|---|
 | `js/data.js` | Traits, jobs, actions, homes, names, prices |
 | `js/events.js` | All the trouble: when it can happen, why, and what each choice does |
+| `js/family.js`, `js/family-events.js` | Marriage, pregnancy, children, custody, and carrying on after a death |
 | `js/sim.js` | The rules. No DOM, seeded randomness, so it can run without a browser |
 | `js/render.js` | Draws the dollhouse and everyone in it |
 | `js/ui.js` | Screens, taps and the clock |
 | `js/save.js` | Saving, backup and restore |
 | `sw.js` | Offline play |
 
-Every person runs on the same rules and `S.playerId` says which one you control. That's what will make it possible to continue as a partner or child later.
+Every person runs on the same rules and `S.playerId` says which one you control. When you die, that's how you carry on as a spouse or child.
 
 ## Working on it
 
