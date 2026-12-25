@@ -1,0 +1,33 @@
+# Best Laid Plans
+
+A life sim for your phone. You steer one broke 18-year-old. You make the plan; personality, other people and bad luck have other ideas.
+
+Play it on GitHub Pages, then on iPhone use **Share → Add to Home Screen** to install it. It works offline. Everything is saved on the device, so use **Menu → Back up or restore** to keep a copy.
+
+## How it's built
+
+Plain HTML, CSS and JavaScript. No build step and no dependencies: what's in the repo is what gets served.
+
+| File | What it does |
+|---|---|
+| `js/data.js` | Traits, jobs, actions, homes, names, prices |
+| `js/events.js` | All the trouble: when it can happen, why, and what each choice does |
+| `js/sim.js` | The rules. No DOM, seeded randomness, so it can run without a browser |
+| `js/render.js` | Draws the dollhouse and everyone in it |
+| `js/ui.js` | Screens, taps and the clock |
+| `js/save.js` | Saving, backup and restore |
+| `sw.js` | Offline play |
+
+Every person runs on the same rules and `S.playerId` says which one you control. That's what will make it possible to continue as a partner or child later.
+
+## Working on it
+
+```bash
+npm start
+```
+
+```bash
+npm test
+```
+
+`npm run balance` plays whole lives automatically and reports how long people live, how they die and how much money they have. Run it after changing numbers.
