@@ -91,6 +91,13 @@ export function split(S, a, b) {
   a.partner = null; b.partner = null; S.suspicion = 0; if (S.engaged) S.engaged = null; S.affair = S.affair === b.id ? null : S.affair;
   if (a.id === S.playerId || b.id === S.playerId) { const o = a.id === S.playerId ? b : a; o.ex = true; if (o.spouse) divorce(S, o); else story(S, `Broke up with ${o.name}`); fx(S, me(S), { stress: 18, fun: -20 }); }
 }
+// Pay down what you owe whenever you like. what: 'debt' (the card) or 'shark' (Sunshine Cash). Returns what was paid.
+export function payOff(S, what, amt) {
+  const p = me(S); if (!['debt', 'shark'].includes(what) || S.dead) return 0; const n = Math.max(0, Math.min(Math.floor(amt) || 0, p.money, S[what])); if (!n) return 0;
+  p.money -= n; S[what] -= n; (S.ledger ??= []).push({ t: what === 'debt' ? 'Paid off your card' : 'Paid Sunshine Cash', n: -n });
+  if (!S[what]) { if (what === 'shark') S.sched = S.sched.filter(e => e.id !== 'shark'); fx(S, p, { stress: -8 }); log(S, what === 'debt' ? 'The card is at zero. You check twice.' : 'Sunshine Cash is paid. The man almost smiles.', 'good'); }
+  return n;
+}
 export function skipDays(S, n, reason) { S.skip = { n, reason }; }
 export function moveHome(S, home) {
   if (S.at) leaveVenue(S);

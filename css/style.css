@@ -13,6 +13,7 @@ h1, h2, h3, p { margin: 0; }
 #hud { background: var(--ink); color: #fff; padding: calc(var(--st) + 6px) 14px 8px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }
 #hud .cash { font-size: 26px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 #hud .cash small { font-size: 14px; font-weight: 600; color: #ff9d8c; margin-left: 6px; }
+#hud .cash button { font-size: 14px; font-weight: 700; color: #ff9d8c; text-decoration: underline; text-underline-offset: 3px; padding: 10px 8px; margin: -10px 0; background: none; }
 #hud .sub { font-size: 14px; color: #c9c1e6; }
 #hud .time small { font-size: 14px; font-weight: 500; color: #c9c1e6; margin-right: 4px; }
 #hud .time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 16px; text-align: right; }

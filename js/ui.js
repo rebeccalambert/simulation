@@ -48,6 +48,7 @@ function showMorning() {
     ${S.day === 1 ? '<p class="lead">Pick one thing to focus on today. The rest of the day runs on habit and personality. Tap people and objects to step in.</p>' : ''}
     ${S.rentPaid?.d === S.day ? `<div class="trouble mild"><b>Rent day</b>You paid $${S.rentPaid.n}. You have $${p.money} left. Next rent in ${G.rentIn(S)} days.</div>` : ''}
     ${troubleHtml(b.slice(0, 3))}
+    ${S.debt + S.shark && p.money ? `<button class="opt" data-do="money">Pay off what you owe<small>$${S.debt + S.shark} in total</small></button>` : ''}
     <h3>What's today about?</h3>
     <div class="list two">${opts.map(o => `<button class="opt" data-do="focus" data-id="${o.id}" ${o.blocked ? 'disabled' : ''}>${FOCUS[o.id].name}<small>${o.blocked ? esc(o.blocked) : FOCUS[o.id].sub}</small>${o.against ? `<small class="no">${TRAITS[o.against].name}: hates this</small>` : o.loves ? `<small class="yes">${TRAITS[o.loves].name}: loves this</small>` : ''}</button>`).join('')}</div>
     ${p.job ? `<button class="opt" data-do="sick" aria-pressed="${!!plan.sick}">Call in sick today<small>No pay, and your boss will remember</small></button>` : ''}`, { close: false });
@@ -115,6 +116,11 @@ function showPeople() {
   const p = G.me(S), list = G.folk(S).filter(q => G.rel(S, p, q).known).sort((a, b) => !!G.kinship(S, b) - !!G.kinship(S, a) || (p.partner === b.id) - (p.partner === a.id) || G.rel(S, b, p).aff - G.rel(S, a, p).aff);
   show('people', `${top('People', 'They all have lives of their own.')}<div class="list">${list.map(q => `<button class="opt row" data-do="person" data-who="${q.id}">${face(q, moodAt(q), 's')}${esc(q.name)}${G.minor(S, q) ? `, ${G.age(S, q) || 'newborn'}` : p.partner === q.id && !p.spouse ? ', your partner' : ''}<small>${G.kinship(S, q) ? `${G.kinship(S, q)}. ` : ''}${feeling(G.rel(S, q, p).aff)}. ${kidTies(q)[0] && !G.kinship(S, q) ? `${esc(kidTies(q)[0])}. ` : ''}${q.where === p.where && p.where !== 'out' ? 'Here now' : q.where === 'home' ? 'At your place' : G.lives(S, q) ? 'Out' : q.livesWith === 'care' ? 'In foster care' : G.kinship(S, q) ? 'Lives elsewhere' : esc(q.role)}</small></button>`).join('') || '<p>There\'s nobody. That can change.</p>'}</div>`);
 }
+function showMoney() {
+  const p = G.me(S), rent = G.rentIn(S);
+  const block = (k, name, note) => { const owe = S[k]; if (!owe) return ''; const full = Math.min(owe, p.money), some = [50, 100, 250].filter(n => n < full); return `<h3>${name}: $${owe}</h3><p>${note}</p><div class="list two">${some.map(n => `<button class="opt" data-do="pay" data-k="${k}" data-n="${n}">Pay $${n}</button>`).join('')}<button class="opt" data-do="pay" data-k="${k}" data-n="${full}" ${full ? '' : 'disabled'}>${!full ? 'You have no cash' : full === owe ? `Pay it all: $${full}` : `Pay all you have: $${full}`}</button></div>`; };
+  show('money', `${top('What you owe', `You have $${p.money}. Rent is $${S.rent}, due in ${rent} day${rent === 1 ? '' : 's'}.`)}${block('debt', 'Credit card', 'Grows 2.5% every day. Collectors call at $900.')}${block('shark', 'Sunshine Cash', `Due in ${Math.max(0, S.sharkDay - S.day)} day${S.sharkDay - S.day === 1 ? '' : 's'}. They come to your door.`)}${S.debt + S.shark ? '' : '<p class="lead">Nothing. Enjoy how that feels.</p>'}`);
+}
 function goalHtml() {
   const g = S.goal; if (!g || g.id === 'none') return '<p>Nothing big right now.</p><button class="big alt" data-do="goal">Choose a life goal</button>';
   const r = G.progress(S); return `<p><b>${GOALS[g.id].name}.</b> ${g.done ? 'You did it.' : `${esc(r.text)}.`}</p><div class="stat"><span>So far</span><i style="--v:${g.done ? 100 : r.pct * 100}%;--c:#157a45"></i><em>${g.done ? 100 : Math.floor(r.pct * 100)}%</em></div><button class="big alt" data-do="goal">${g.done ? 'Choose another goal' : 'Want something else'}</button>`;
@@ -134,7 +140,7 @@ function showLife() {
     <h3>Skills</h3>${SKILLS.map(k => st(LABEL[k], p.skills[k], '#3558b8')).join('')}
     <h3>Work</h3>${j ? `<p>${esc(G.jobTitle(j))} at ${esc(JOBS[j.id].at)}. $${G.wage(j)} a shift.</p>${st('Standing', j.perf, j.perf < 32 ? '#d8361f' : '#157a45')}` : '<p>Unemployed. Choose "Look for a job" in the morning.</p>'}
     <p>Education: ${EDU[p.edu]}.${need ? ` ${Math.floor(p.credits)} of ${need} classes toward a ${EDU[p.edu + 1].toLowerCase()}.` : ''}${S.record ? ' There\'s a mark on your record.' : ''}</p>
-    <h3>Money</h3><p>$${p.money} cash. Rent is $${S.rent}, due in ${G.rentIn(S)} day${G.rentIn(S) === 1 ? '' : 's'}.${S.debt ? ` You owe $${S.debt} on the card.` : ''}${S.shark ? ` You owe Sunshine Cash $${S.shark}.` : ''}</p>
+    <h3>Money</h3><p>$${p.money} cash. Rent is $${S.rent}, due in ${G.rentIn(S)} day${G.rentIn(S) === 1 ? '' : 's'}.${S.debt ? ` You owe $${S.debt} on the card.` : ''}${S.shark ? ` You owe Sunshine Cash $${S.shark}.` : ''}</p>${S.debt + S.shark ? '<button class="big alt" data-do="money">Pay off what you owe</button>' : ''}
     <h3>Home</h3><p>${HOMES[S.home].name}. ${HOMES[S.home].blurb || 'Everything in here is damp, including the TV remote.'}</p><button class="big alt" data-do="homes">Look at other homes</button>
     <h3>Family</h3><p>${[G.spouse(S) ? `Married to ${esc(G.spouse(S).name)}.` : G.partner(S) ? `With ${esc(G.partner(S).name)}, not married.` : 'Single.', p.preg ? 'Pregnant.' : '', G.childrenOf(S).length ? `Children: ${G.childrenOf(S).map(k => `${esc(k.name)} (${G.age(S, k) || 'newborn'})`).join(', ')}.` : 'No children.', S.line?.length ? `You came after ${esc(S.line.map(x => x.name).join(', then '))}.` : ''].filter(Boolean).join(' ')}</p>
     <h3>Your story so far</h3><div class="lines">${S.story.slice(-14).map(s => `<div><span>${s.age}</span>${esc(s.t)}</div>`).join('')}</div>`);
@@ -192,7 +198,7 @@ let hudKey = '', dockKey = '';
 function actText(p) { const a = p.act; if (!a) return 'Thinking'; const d = SOCIALS[a.id] || ACTIONS[a.id]; if (a.id === 'introduce') return 'Introducing yourself'; if (a.soc) return `${d.name} with ${G.P(S, a.who)?.name}`; if (a.id === 'listen') return `Talking with ${G.P(S, a.who)?.name}`; if (a.id === 'date') return `Out with ${G.P(S, a.arg)?.name}`; if (a.id === 'work' && p.job) return `At work until ${clock(JOBS[p.job.id].end)}`; return d.name; }
 function paint() {
   if (!S) return; const p = G.me(S), n = p.needs;
-  const h = `<div><div class="cash">$${p.money}${S.debt + S.shark ? `<small>owes $${S.debt + S.shark}</small>` : ''}</div><div class="sub">Day ${S.day}. ${G.rentIn(S) > 0 ? `Rent in ${G.rentIn(S)} day${G.rentIn(S) === 1 ? '' : 's'}` : 'Rent is due'}</div></div><div><div class="speed">${[[0, I.pause, 'Pause'], [1, I.one, 'Normal speed'], [3, I.fast, 'Fast']].map(([v, i, l]) => `<button data-do="speed" data-v="${v}" aria-label="${l}" aria-pressed="${speed === v}">${i}</button>`).join('')}</div><div class="time"><small>Age ${G.age(S, p)}</small> ${clock(S.minute)}</div></div>`;
+  const h = `<div><div class="cash">$${p.money}${S.debt + S.shark ? `<button data-do="money" aria-label="You owe $${S.debt + S.shark}. Pay some off">owes $${S.debt + S.shark}</button>` : ''}</div><div class="sub">Day ${S.day}. ${G.rentIn(S) > 0 ? `Rent in ${G.rentIn(S)} day${G.rentIn(S) === 1 ? '' : 's'}` : 'Rent is due'}</div></div><div><div class="speed">${[[0, I.pause, 'Pause'], [1, I.one, 'Normal speed'], [3, I.fast, 'Fast']].map(([v, i, l]) => `<button data-do="speed" data-v="${v}" aria-label="${l}" aria-pressed="${speed === v}">${i}</button>`).join('')}</div><div class="time"><small>Age ${G.age(S, p)}</small> ${clock(S.minute)}</div></div>`;
   if (h !== hudKey) hud.innerHTML = hudKey = h;
   const col = (v, inv) => { const g = inv ? 100 - v : v; return g < 22 ? '#ff5a3c' : g < 45 ? '#ffb02e' : '#5fe08a'; }; const b = G.brewing(S), hot = b.some(x => x.hot), step5 = v => Math.round(v / 2) * 2;
   const bars = [...NEEDS.map(k => [LABEL[k], n[k]]), ['Health', p.health], ['Stress', p.stress, true]];
@@ -208,7 +214,7 @@ function sync() { // which screen should be up?
   if (S.event) return open !== 'event' && (showEvent(), save());
   if (S.outcome) return open !== 'outcome' && showOutcome();
   if (S.phase === 'morning' && !S.goal) return open !== 'goal' && showGoal(true);
-  if (S.phase === 'morning' && !['morning', 'pick', 'goal', 'homes', 'life'].includes(open)) return showMorning();
+  if (S.phase === 'morning' && !['morning', 'pick', 'goal', 'homes', 'life', 'money'].includes(open)) return showMorning();
   if (S.phase === 'night' && open !== 'night') return showNight(), save();
 }
 
@@ -222,6 +228,7 @@ const DO = {
   again() { Store.saveLife(null); S = null; mk = roll(); title = true; hud.hidden = dock.hidden = true; hide(); showTitle(); showCreate(); },
   people: showPeople, life: showLife, trouble: showTrouble, menu: showMenu, person(d) { open = null; showPerson(d.who); }, cancel() { G.cancelAct(S); paint(); },
   act(d) { const r = G.enqueue(S, d.id); hide(); if (r === true && G.me(S).act?.block) say('Added. It\'ll have to wait until this is done.'); paint(); },
+  money() { if (S.event || S.outcome || S.dead) return; open = null; showMoney(); }, pay(d) { if (G.payOff(S, d.k, +d.n)) { sound('good'); save(); paint(); showMoney(); } },
   goal() { open = null; showGoal(); }, setgoal(d) { G.setGoal(S, d.k); hide(); save(); paint(); sync(); }, homes() { open = null; showHomes(); }, movehome(d) { if (G.moveTo(S, d.k)) { sound('good'); hide(); R.resetView(); save(); paint(); sync(); } },
   setup(d) { G.enqueue(S, 'setup', { who: d.who, arg: d.arg }); hide(); paint(); },
   social(d) { if (d.id === 'setup') { open = null; return showSetup(d.who); } G.enqueue(S, d.id, { who: d.who }); hide(); paint(); }, invite(d) { say(G.invite(S, d.who)); hide(); },
