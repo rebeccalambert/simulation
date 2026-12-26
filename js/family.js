@@ -1,6 +1,6 @@
 // Marriage, pregnancy, children, custody, and carrying on after a death.
 import { EDU_CREDITS, ACTIONS, HOMES, JOBS, LOOKS, NAMES, SKILLS, TRAITS } from './data.js';
-import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, remember, trigger, charge, partner, roommate, others, objs, makeNpc, makePerson, moveIn, wage, beginDay, npcLife, wantsRomance, hiddenTrait, pump } from './sim.js';
+import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, remember, trigger, charge, partner, roommate, others, objs, makeNpc, makePerson, moveIn, wage, beginDay, npcLife, childStress, wantsRomance, hiddenTrait, pump } from './sim.js';
 
 export const ADULT = 18;
 export const folk = S => Object.values(S.people).filter(p => p.alive && p.id !== S.playerId);
@@ -101,6 +101,7 @@ export function familyNight(S) {
       if (k.care < 12) { S.neglect = (S.neglect || 0) + 1; remember(S, k, p, 'you not being there', -4, -3); }
     } else { k.care += (55 - k.care) * .1; if (mine) { if (k.livesWith !== 'care') bill += 16; if (S.day - (r.last || 0) > 4) r.aff = clamp(r.aff - 1.6, -100, 100); } }
     if (a >= 5) learn(S, k, p.edu, k.care >= 35);
+    if (a >= 3) childStress(S, k);
     k.raise += ((k.care + (r.aff + 100) / 2) / 2 - k.raise) * .06;
   }
   if (bill) { charge(S, bill); (S.ledger ??= []).push({ t: 'Raising children', n: -bill }); log(S, `Raising children cost $${bill} today.`); }

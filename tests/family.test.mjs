@@ -54,3 +54,8 @@ test('a child helped with school starts adult life ahead; an ignored one does no
   const at18 = (help, care) => { const { S, p, ks: [k] } = family(6, [5]); k.traits = ['loyal', 'romantic']; for (let i = 0; i < 40 && !k.grown; i++) { k.care = care; if (help && i % 2 === 0) { k.where = p.where = 'home'; G.social(S, p, k, 'teach'); } p.money = 500; S.day++; F.familyNight(S); F.familyMorning(S); S.pending = []; } assert.ok(k.grown); return k; };
   assert.equal(at18(true, 80).edu, 2); assert.equal(at18(false, 10).edu, 0);
 });
+
+test('a looked-after child calms down, a neglected one does not, and no child ever drinks', () => {
+  const after = care => { const { S, p, ks: [k] } = family(8, [11]); k.stress = 100; k.habit = 60; for (let i = 0; i < 10; i++) { k.care = care; G.rel(S, k, p).aff = care ? 40 : -20; p.stress = 20; S.day++; F.familyNight(S); } assert.equal(k.habit, 0); return { S, k }; };
+  assert.ok(after(80).k.stress < 35); const { S, k } = after(0); assert.ok(k.stress > 60); assert.match(G.worries(S, k)[0][1], /time/);
+});
