@@ -1,5 +1,5 @@
 // Marriage, pregnancy, children, custody, and carrying on after a death.
-import { ACTIONS, HOMES, JOBS, LOOKS, NAMES, SKILLS, TRAITS } from './data.js';
+import { EDU_CREDITS, ACTIONS, HOMES, JOBS, LOOKS, NAMES, SKILLS, TRAITS } from './data.js';
 import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, remember, trigger, charge, partner, roommate, others, objs, makeNpc, makePerson, moveIn, wage, beginDay, npcLife, wantsRomance, hiddenTrait, pump } from './sim.js';
 
 export const ADULT = 18;
@@ -86,9 +86,12 @@ export function makeChild(S, { a, b = null, pro, name, years = 0, livesWith, rea
 // ---------- raising them ----------
 export const kidCost = (S, k) => baby(S, k) ? 18 : age(S, k) < 13 ? 13 : 17;
 export function tend(S, k, by, care, aff) { k.care = clamp(k.care + care); const r = rel(S, k, by); r.aff = clamp(r.aff + aff, -100, 100); r.trust = clamp(r.trust + aff / 2); r.last = S.day; r.known = true; rel(S, by, k).aff = clamp(rel(S, by, k).aff + 1, -100, 100); }
+// Schoolwork, 0 to 100. Every school day adds some; homework, home life and educated parents add more.
+export function learn(S, k, parentEdu, settled) { k.school = clamp((k.school || 0) + (settled ? .9 : .3) + parentEdu * .25 + (has(k, 'ambitious') ? .4 : 0) - (has(k, 'lazy') ? .3 : 0)); }
+export const schooling = k => ((k.school || 0) >= 60 ? 2 : (k.school || 0) >= 38 ? 1 : 0); // what they leave school with
 export function familyNight(S) {
   const p = me(S), w = spouse(S), home = kidsHome(S);
-  if (w?.job) { const c = Math.round(wage(w.job) * .5); p.money += c; log(S, `${w.name} put $${c} toward the house.`); }
+  if (w?.job) { const c = Math.round(wage(w.job) * .5); p.money += c; (S.ledger ??= []).push({ t: `From ${w.name}`, n: c }); log(S, `${w.name} put $${c} toward the house.`); }
   let bill = 0;
   for (const k of folk(S).filter(k => minor(S, k))) {
     const a = age(S, k), mine = k.parents.includes(p.id), r = rel(S, k, p); if (a >= 5) for (const s of SKILLS) k.skills[s] = clamp(k.skills[s] + .18);
@@ -97,9 +100,10 @@ export function familyNight(S) {
       r.aff = clamp(r.aff + clamp((k.care - 40) / 14, -3, 2), -100, 100);
       if (k.care < 12) { S.neglect = (S.neglect || 0) + 1; remember(S, k, p, 'you not being there', -4, -3); }
     } else { k.care += (55 - k.care) * .1; if (mine) { if (k.livesWith !== 'care') bill += 16; if (S.day - (r.last || 0) > 4) r.aff = clamp(r.aff - 1.6, -100, 100); } }
+    if (a >= 5) learn(S, k, p.edu, k.care >= 35);
     k.raise += ((k.care + (r.aff + 100) / 2) / 2 - k.raise) * .06;
   }
-  if (bill) { charge(S, bill); log(S, `Raising children cost $${bill} today.`); }
+  if (bill) { charge(S, bill); (S.ledger ??= []).push({ t: 'Raising children', n: -bill }); log(S, `Raising children cost $${bill} today.`); }
   const babies = home.filter(k => baby(S, k)).length; if (babies) p.needs.energy = clamp(p.needs.energy - (w ? 7 : 13)); if (home.length > 2 && !['house', 'loft'].includes(S.home)) fx(S, p, { stress: 5 });
   if (!home.some(k => k.care < 12)) S.neglect = Math.max(0, (S.neglect || 0) - 1); if (S.neglect >= 3) { S.neglect = 0; trigger(S, 'cps', home.sort((a, b) => a.care - b.care)[0].id); }
   if (w) maybeConceive(S, w, .06);
@@ -112,7 +116,8 @@ export function familyMorning(S) { // births and birthdays, checked at the start
 }
 export const childhoodTrait = (S, k) => { const free = o => o.filter(t => !k.traits.includes(t) && !k.traits.some(x => TRAITS[x].opposite === t)); const c = free(k.raise >= 60 ? ['loyal', 'ambitious', 'romantic'] : k.raise < 42 ? ['hothead', 'jealous', 'anxious', 'reckless'] : Object.keys(TRAITS)); return c.length ? pick(S, c) : hiddenTrait(S, k.traits); };
 export function grow(S, k) {
-  k.grown = true; k.hidden = childhoodTrait(S, k); k.livesWith = null; k.role = 'Family'; k.job = { id: pick(S, ['dish', 'barista', 'warehouse', 'call']), perf: 50, level: 0, days: 0 }; k.stress = k.raise < 42 ? 50 : 20; k.habit = k.raise < 35 ? 20 : 0; k.money = 100; if (k.id !== S.playerId) sendAway(k);
+  k.edu = Math.max(k.edu || 0, schooling(k)); k.credits = k.edu ? EDU_CREDITS[k.edu - 1] : 0; k.skills.smarts = Math.max(k.skills.smarts, Math.round((k.school || 0) * .6));
+  k.grown = true; k.hidden = childhoodTrait(S, k); k.livesWith = null; k.role = 'Family'; k.job = { id: k.edu && k.skills.smarts >= 26 ? 'office' : pick(S, ['dish', 'barista', 'warehouse', 'call']), perf: 50, level: 0, days: 0 }; k.stress = k.raise < 42 ? 50 : 20; k.habit = k.raise < 35 ? 20 : 0; k.money = 100; if (k.id !== S.playerId) sendAway(k);
 }
 
 // ---------- carrying on ----------
@@ -126,7 +131,7 @@ export function continueAs(S, id) {
   for (const q of Object.values(S.people)) if (q.partner === old.id) q.partner = null;
   // the clock runs on until a child is old enough
   let skipped = 0; S.pending = []; S.sched = []; S.event = S.outcome = null; S.dead = null; S.skip = null; S.news = []; S.roommateId = null; S.visits = {}; S.affair = null;
-  if (young) { const target = (ADULT - h.age0) * 2 + 1; const good = carer ? clamp(45 + rel(S, h, carer).aff / 4 - carer.habit / 4 + int(S, -12, 12)) : int(S, 22, 58); while (S.day < target) { S.day++; skipped++; h.raise += (good - h.raise) * .05; for (const q of others(S)) npcLife(S, q); for (const s of SKILLS) h.skills[s] = clamp(h.skills[s] + .25); } }
+  if (young) { const target = (ADULT - h.age0) * 2 + 1; const good = carer ? clamp(45 + rel(S, h, carer).aff / 4 - carer.habit / 4 + int(S, -12, 12)) : int(S, 22, 58); while (S.day < target) { S.day++; skipped++; h.raise += (good - h.raise) * .05; if (age(S, h) >= 5) { learn(S, h, Math.max(old.edu || 0, carer?.edu || 0), good >= 42); if (good >= 55 && chance(S, .2)) h.school = clamp(h.school + 4); } for (const q of others(S)) npcLife(S, q); for (const s of SKILLS) h.skills[s] = clamp(h.skills[s] + .25); } }
   if (h.born != null && !h.grown) grow(S, h);
   // what gets left to you
   const share = wAlive ? .35 : 1, estate = Math.round(old.money * share * (skipped > 6 ? .6 : 1)); const debt = Math.min(isSpouse ? 1e9 : 650, Math.round(S.debt * (wAlive ? .5 : 1))); S.debt = debt; S.shark = Math.round(S.shark * (isSpouse ? 1 : .6)); S.sharkDay = S.day + 5;
@@ -151,6 +156,6 @@ export function continueAs(S, id) {
   S.from = age(S, h); story(S, `${old.name} died. ${isSpouse ? 'You carried on' : 'It was your turn'}`);
   if (S.legacy && h.born != null) S.legacy.raise = h.raise; S.day++; setRent(S); beginDay(S, true);
   if (!spouse(S) && isSpouse) fillRoom(S);
-  S.pending.unshift({ id: 'inherit', who: null, data: { old: old.name, parentWord, isSpouse, years: skipped ? age(S, h) - a0 : 0, carer: carer?.name || null, care: was === 'care', raise: Math.round(h.raise ?? 55), trait: h.born != null ? h.hidden : null, money: h.money, debt: S.debt + S.shark, foes } });
+  S.pending.unshift({ id: 'inherit', who: null, data: { old: old.name, parentWord, isSpouse, years: skipped ? age(S, h) - a0 : 0, carer: carer?.name || null, care: was === 'care', raise: Math.round(h.raise ?? 55), trait: h.born != null ? h.hidden : null, edu: h.born != null ? h.edu : 0, money: h.money, debt: S.debt + S.shark, foes } });
   pump(S); return true;
 }

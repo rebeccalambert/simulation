@@ -18,7 +18,7 @@ test('nobody under 18, and no relative, can ever be part of a romance', () => {
 test('every choice of every family event works and reads properly', () => {
   let n = 0; const seen = new Set();
   for (const id of Object.keys(FAMILY_EVENTS)) for (let seed = 1; seed <= 16; seed++) for (let i = 0; i < 4; i++) {
-    const age = { babyNight: 1, teenTrouble: 15, runaway: 14, grownUp: 17, grownCall: 17, kidSick: 5 }[id] ?? 8, married = !['wedding', 'theyPropose', 'newRoommate', 'custodyBack', 'weekend', 'hardQuestion', 'pregThem', 'kidArrives'].includes(id) && (seed % 4 !== 0 || id === 'babyTalk');
+    const age = { babyNight: 1, teenTrouble: 15, runaway: 14, bigExam: 14, grownUp: 17, grownCall: 17, kidSick: 5 }[id] ?? 8, married = !['wedding', 'theyPropose', 'newRoommate', 'custodyBack', 'weekend', 'hardQuestion', 'pregThem', 'kidArrives'].includes(id) && (seed % 4 !== 0 || id === 'babyTalk');
     const { S, p, q, ks: [k] } = family(seed, id === 'newRoommate' || id === 'wedding' ? [] : [age], { married, withMe: !['weekend', 'custodyBack'].includes(id), body: id === 'pregThem' ? 'sire' : 'carry' }); const other = G.others(S).find(o => o !== q);
     p.money = seed % 2 ? 900 : 30; S.debt = 300; G.rel(S, q, p).aff = seed % 3 ? 70 : -10; if (k) { G.rel(S, k, p).aff = seed % 2 ? 50 : -30; k.raise = seed % 2 ? 70 : 30; }
     let who = k?.id, data = null;
@@ -48,3 +48,9 @@ test('you can carry on as a spouse, a grown child, or a young one', () => {
 });
 test('a life saved before this update still loads and plays', () => { const S = JSON.parse(JSON.stringify(fresh(8))); for (const p of Object.values(S.people)) for (const k of ['body']) delete p[k]; for (const k of ['gen', 'line', 'from', 'neglect', 'engaged', 'weddingDay']) delete S[k]; G.upgrade(S); assert.equal(G.me(S).body, null); G.me(S).body = 'carry'; G.setPlan(S, { focus: 'rest' }); for (let i = 0; i < 1500; i++) { S.event = S.outcome = null; S.pending = []; if (S.phase === 'night') G.nextDay(S); else if (S.phase === 'morning') G.setPlan(S, { focus: 'rest' }); else G.step(S); } assert.ok(S.day > 20); });
 test('family lines run for generations without getting stuck', () => { let gens = 0; for (let i = 300; i < 306; i++) { const { S } = play(i, i % 2 ? 'random' : 'sensible', 260, null, true); gens = Math.max(gens, S.gen); } assert.ok(gens >= 2, 'reached generation ' + gens); });
+
+test('rent is shown on the day it is paid', () => { const S = fresh(5); S.day = 22; S.rentDay = 23; G.me(S).money = 900; G.nextDay(S); assert.equal(S.rentPaid.d, 23); assert.equal(G.me(S).money, 900 - S.rent); assert.ok(S.ledger.some(x => x.t === 'Rent' && x.n === -S.rent)); assert.equal(G.rentIn(S), 4); });
+test('a child helped with school starts adult life ahead; an ignored one does not', () => {
+  const at18 = (help, care) => { const { S, p, ks: [k] } = family(6, [5]); k.traits = ['loyal', 'romantic']; for (let i = 0; i < 40 && !k.grown; i++) { k.care = care; if (help && i % 2 === 0) { k.where = p.where = 'home'; G.social(S, p, k, 'teach'); } p.money = 500; S.day++; F.familyNight(S); F.familyMorning(S); S.pending = []; } assert.ok(k.grown); return k; };
+  assert.equal(at18(true, 80).edu, 2); assert.equal(at18(false, 10).edu, 0);
+});

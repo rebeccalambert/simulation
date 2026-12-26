@@ -140,6 +140,7 @@ export function makeNpc(S, role, o = {}) {
     into: pick(S, [['she', 'he', 'they'], ['she', 'he', 'they'], ['she', 'they'], ['he', 'they']]), ...o,
   });
   for (const s of SKILLS) p.skills[s] = int(S, 5, 45);
+  p.edu = o.edu ?? (chance(S, .15) ? 2 : chance(S, .3) ? 1 : 0); p.credits = p.edu ? EDU_CREDITS[p.edu - 1] : 0;
   p.job = { id: pick(S, ['dish', 'barista', 'warehouse', 'call', 'bartender', 'office']), perf: int(S, 35, 75), level: 0, days: 0 };
   // attraction is decided by chemistry, not by the player
   const a = rel(S, my, p), b = rel(S, p, my);
@@ -201,7 +202,7 @@ function satisfy(S, act, who) {
 export function beginDay(S, hold = false) {
   const p = me(S);
   if (S.at) leaveVenue(S);
-  S.minute = DAY_START; S.phase = 'morning'; S.blocks = []; S.drank = false; S.visits = {}; S.report = null;
+  S.ledger = []; S.minute = DAY_START; S.phase = 'morning'; S.blocks = []; S.drank = false; S.visits = {}; S.report = null;
   p.where = 'home'; p.act = null; p.queue = []; p.acts = {}; p.pos = { f: objs(S).bed.f, x: objs(S).bed.x + 20 };
   for (const q of folk(S)) { q.acts = {}; if (lives(S, q)) settle(S, q); else sendAway(q); }
   S.snap = { money: p.money, debt: S.debt, shark: S.shark, health: p.health, stress: p.stress, perf: p.job?.perf ?? null, skills: { ...p.skills }, logAt: S.log.length ? S.log[S.log.length - 1] : null, rels: Object.fromEntries(folk(S).map(q => [q.id, rel(S, q, p).aff])) };
@@ -210,11 +211,11 @@ export function beginDay(S, hold = false) {
   if (S.day > 2 && chance(S, .4)) S.troubleAt.push(int(S, 1080, 1290));
   // things with a date on them
   if (S.day >= S.rentDay) {
-    if (p.money >= S.rent) { p.money -= S.rent; S.strikes = 0; log(S, `Rent paid: $${S.rent}.`); S.rentDay = S.day + RENT_EVERY; }
+    if (p.money >= S.rent) { p.money -= S.rent; S.strikes = 0; log(S, `Rent paid: $${S.rent}.`); S.ledger.push({ t: 'Rent', n: -S.rent }); S.rentPaid = { d: S.day, n: S.rent, left: p.money }; S.rentDay = S.day + RENT_EVERY; }
     else trigger(S, 'rentLate');
   }
   familyMorning(S);
-  if (S.debt > 0) S.debt = Math.ceil(S.debt * 1.025);
+  if (S.debt > 0) { const was = S.debt; S.debt = Math.ceil(S.debt * 1.025); S.ledger.push({ t: 'Interest on your card', n: was - S.debt }); }
   if (S.debt > 900) trigger(S, 'debtCollector');
   if (S.shark > 0 && S.day >= S.sharkDay) trigger(S, 'shark');
   const due = S.sched.filter(e => e.d <= S.day); S.sched = S.sched.filter(e => e.d > S.day);
@@ -347,7 +348,8 @@ function finish(S, p, aborted = false) {
   if (a.id === 'fix') { if (chance(S, .45 + p.skills.handiness / 90)) { log(S, `Fixed the ${S.broken}. Actually fixed it.`, 'good'); S.broken = null; fx(S, p, { stress: -8 }); } else { log(S, `The ${S.broken} is still broken, and now it makes a noise.`, 'bad'); fx(S, p, { stress: 7 }); } }
   if (a.id === 'clinic') { if (S.chain.lump) { S.chain.lump = 0; S.chain.treated = true; log(S, 'They caught it early. You sat in the parking lot for a while.', 'good'); story(S, 'Caught an illness early'); } else log(S, 'Patched up at the clinic.'); }
   if (a.id === 'adopt') { S.adopting = true; log(S, 'You filled in forty pages. Now you wait.'); later(S, int(S, 3, 6), 'adoptAnswer'); }
-  if (a.id === 'class' || a.id === 'lecture') { p.credits++; const need = EDU_CREDITS[p.edu]; if (need && p.credits >= need) { p.edu++; log(S, `You earned a ${EDU[p.edu].toLowerCase()}!`, 'good'); story(S, `Earned a ${EDU[p.edu].toLowerCase()}`); fx(S, p, { stress: -20 }); } }
+  const studied = ['study', 'library'].includes(a.id) && a.by !== 'auto' && p.acts[a.id] === 1 && p.edu < 2 && !(p.acts.study && p.acts.library);
+  if (a.id === 'class' || a.id === 'lecture' || studied) { p.credits += studied ? .25 : 1; const need = EDU_CREDITS[p.edu]; if (need && p.credits >= need) { p.edu++; log(S, `You earned a ${EDU[p.edu].toLowerCase()}!`, 'good'); story(S, `Earned a ${EDU[p.edu].toLowerCase()}`); fx(S, p, { stress: -20 }); } }
   if (a.id === 'round') { if (chance(S, .22) && Object.values(S.people).some(q => q.where === 'venue' && q !== p && !rel(S, p, q).known)) trigger(S, 'barMeet'); else if (chance(S, .1) && !(S.cd.barFight > S.day)) trigger(S, 'barFight'); }
   if (a.id === 'apply') interview(S, a.arg);
   if (a.id === 'date') { const q = P(S, a.arg); if (q?.alive) dateResult(S, q); }
@@ -415,6 +417,7 @@ export function social(S, a, b, kind, arg = null) {
 function parenting(S, a, k, kind) {
   const d = { hold: [22, 3, '🍼'], play: [20, 5, '🧸'], teach: [14, 3, '✏️'], scold: [2, -7, '😠'] }[kind], sour = a.stress > 78 && kind !== 'scold';
   tend(S, k, a, d[0], sour ? 0 : d[1]); fx(S, a, { social: 8, stress: kind === 'hold' ? -2 : -4, energy: -3 }); fx(S, k, { fun: kind === 'play' ? 25 : 0, social: 15 }); pop(S, k.id, sour ? '😟' : d[2]);
+  if (kind === 'teach' && k.taught !== S.day) { k.taught = S.day; k.school = clamp((k.school || 0) + 4); }
   if (kind === 'play') fx(S, a, { fun: 10 }); if (kind === 'teach') for (const s of ['smarts', 'handiness', 'charm']) gain(S, k, s, .5 + a.skills[s] / 60);
   if (kind === 'scold' && a.id === S.playerId) { log(S, `You told ${k.name} off. ${k.name} went very quiet.`); k.behave = S.day; }
 }
@@ -508,6 +511,8 @@ function shiftDone(S) {
 }
 
 // ---------- trouble ----------
+// Things that hurt. They get rarer each time, and never come in a pile: a few days' peace after each one.
+const HARSH = new Set(['crash', 'mugging', 'breakin', 'injury', 'flu', 'layoff', 'lump', 'mold']);
 const HOME_ONLY = new Set(['breaks', 'mold', 'milk', 'party', 'roomieHatesYou', 'roomieShort', 'motelOut', 'babyNight', 'babyTalk', 'theyPropose', 'spouseMoney', 'exReturns', 'jealousYou', 'cheatedOn', 'dumped', 'neglect', 'intervention', 'hardQuestion', 'weekend', 'runaway', 'paternity', 'lump', 'flu']);
 function rollTrouble(S) {
   const list = [];
@@ -516,9 +521,11 @@ function rollTrouble(S) {
     if ((away && HOME_ONLY.has(id)) || (e.at && e.at !== S.at && !(e.at === 'any' && S.at))) continue;
     if (!e.w || (S.cd[id] && S.cd[id] > S.day)) continue;
     const who = e.who ? e.who(S) : null; if (e.who && !who) continue;
-    const w = e.w(S, who) / (1 + (S.seen?.[id] || 0) * .45); if (w > 0) list.push([{ id, who: who?.id || null }, w]);
+    if (HARSH.has(id) && S.day - (S.lastHarsh ?? -9) < 4) continue;
+    const w = e.w(S, who) / (1 + (S.seen?.[id] || 0) * (HARSH.has(id) ? 1.1 : .45)); if (w > 0) list.push([{ id, who: who?.id || null }, w]);
   }
-  const c = weighted(S, list); if (c) trigger(S, c.id, c.who);
+  list.push([null, 2]); // sometimes nothing happens
+  const c = weighted(S, list); if (c) { if (HARSH.has(c.id)) S.lastHarsh = S.day; trigger(S, c.id, c.who); }
 }
 export function pump(S) {
   while (!S.event && !S.outcome && !S.dead && S.pending.length) {
@@ -619,7 +626,7 @@ function report(S) {
   if (p.job && s.perf != null) add('Standing at work', p.job.perf - s.perf, true);
   for (const k of SKILLS) add(LABELS[k], p.skills[k] - s.skills[k], true);
   const feel = folk(S).filter(q => q.id in s.rels).map(q => ({ id: q.id, name: q.name, d: Math.round(rel(S, q, p).aff - s.rels[q.id]) })).filter(x => Math.abs(x.d) >= 3).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 4);
-  S.report = { rows, feel, log: S.log.filter(l => l.d === S.day && l.k).slice(-7), news: S.news || [], slept: S.slept, mad: folk(S).filter(q => rel(S, q, p).known && rel(S, q, p).aff < -15).map(q => ({ name: q.name, why: rel(S, q, p).mem.find(m => m.w < 0 && !m.s)?.t || 'general reasons' })).slice(0, 3) };
+  S.report = { rows, feel, bills: S.ledger || [], log: S.log.filter(l => l.d === S.day && l.k).slice(-7), news: S.news || [], slept: S.slept, mad: folk(S).filter(q => rel(S, q, p).known && rel(S, q, p).aff < -15).map(q => ({ name: q.name, why: rel(S, q, p).mem.find(m => m.w < 0 && !m.s)?.t || 'general reasons' })).slice(0, 3) };
   S.news = [];
 }
 const LABELS = { smarts: 'Smarts', charm: 'Charm', fitness: 'Fitness', handiness: 'Handiness' };
@@ -653,5 +660,6 @@ export function brewing(S) {
 // Lives saved before the family update don't have these fields.
 export function upgrade(S) {
   for (const p of Object.values(S.people)) p.body ??= p.id === S.playerId ? null : p.pro === 'she' ? 'carry' : p.pro === 'he' ? 'sire' : 'neither';
+  for (const k of Object.values(S.people)) if (k.born != null && k.school == null) k.school = clamp((Math.min(18, age(S, k)) - 5) * 2.4); S.ledger ??= [];
   S.goal ??= null; S.goalsDone ??= []; S.loveDays ??= 0; S.at ??= null; S.regulars ??= {}; S.gen ??= 1; S.line ??= []; S.from ??= 18; S.neglect ??= 0; S.engaged ??= null; S.weddingDay ??= 0; return S;
 }

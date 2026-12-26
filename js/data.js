@@ -35,7 +35,7 @@ export const JOBS = {
   contractor:{ name: 'Contractor',        at: 'Your own van',      start: 480,  end: 1020, pay: 205, req: { handiness: 62 }, uses: 'handiness' },
 };
 export const EDU = ['High school', 'Certificate', 'Degree'];
-export const EDU_CREDITS = [6, 16]; // total classes needed for each level above high school
+export const EDU_CREDITS = [5, 13]; // total classes needed for each level above high school
 
 // Effects are totals across the whole action. cost is paid at the start.
 // tag "effort" = things a lazy or burnt-out person may refuse.
@@ -116,7 +116,7 @@ export const FOCUS = {
   work:     { name: 'Impress at work', sub: 'Better standing, more stress', icon: '💼' },
   hustle:   { name: 'Hustle for cash', sub: 'Three grim hours online', icon: '💻' },
   practice: { name: 'Build a skill', sub: 'Pick what to get better at', icon: '📈', pick: 'skill' },
-  class:    { name: 'Night class', sub: '$40, counts toward your education', icon: '🎓' },
+  class:    { name: 'Night class', sub: '$40, a full class. Studying counts a little too', icon: '🎓' },
   person:   { name: 'Spend time with someone', sub: 'About $30. Relationships fade without it', icon: '💞', pick: 'person' },
   hunt:     { name: 'Look for a job', sub: 'Pick one and try your luck', icon: '📄', pick: 'job' },
   out:      { name: 'Go out', sub: 'Gym, school or bar. How you meet people', icon: '🍻', pick: 'place' },
