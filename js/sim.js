@@ -11,6 +11,8 @@ import { partnerNight, partnerBrewing } from './partner.js';
 import { arcNight, arcMinute, arcBrewing } from './storylines.js';
 export { arcLines } from './storylines.js';
 import { freshVice, sip, soak, level, mixing, viceMinute, viceBrewing, sleepItOff, dryNight, getClean, deedReason, deedDone } from './vices.js';
+import { noteWrong, overheard, grudgeNight } from './grudges.js';
+export { DARES, SMASH, PERSONAL, fits, secretOf, wrongOf } from './grudges.js';
 export { level, drunkWord, mixing, tolerance, pillRisk, oddsOf, takeOf, CRIMES, exes, plan } from './vices.js';
 export { hours, workplace, owner, nextStep, needsNow, takings, bizWorth, closing, crewLine, careerReason, changeCareer, OPEN, TITLES } from './career.js';
 export { mind, guest } from './partner.js';
@@ -432,8 +434,8 @@ export function social(S, a, b, kind, arg = null) {
   switch (kind) {
     case 'chat': both(ok ? 3 : -1, ok ? 1 : 0); done('🙂', '😐'); break;
     case 'joke': fx(S, a, { fun: 10 }); fx(S, b, { fun: ok ? 12 : 0 }); both(ok ? 4 : -3); done('😂', '😬'); if (!ok) say(`${n === 'You' ? 'Your' : n + '\'s'} joke did not land.`, 'bad'); break;
-    case 'deep': if (ok) { both(8, 7); fx(S, a, { stress: -10 }); if (minor(S, b)) soothe(S, b, 14); else fx(S, b, { stress: -8 }); } else both(-2, -1); done('🫂', '🥶'); if (ok && mine) maybeReveal(S, .12); break;
-    case 'gossip': both(ok ? 4 : -2, ok ? 1 : -4); fx(S, a, { fun: 8 }); done('👀', '😒'); if (mine && chance(S, .22)) { const t = others(S).filter(q => q.id !== b.id && rel(S, a, q).known); if (t.length) later(S, int(S, 1, 2), 'gossipBack', pick(S, t).id, { via: b.name }); } break;
+    case 'deep': if (ok) { both(8, 7); fx(S, a, { stress: -10 }); if (minor(S, b)) soothe(S, b, 14); else fx(S, b, { stress: -8 }); } else both(-2, -1); done('🫂', '🥶'); if (ok && mine) { maybeReveal(S, .12); overheard(S, 'deep', b); } break;
+    case 'gossip': both(ok ? 4 : -2, ok ? 1 : -4); fx(S, a, { fun: 8 }); done('👀', '😒'); if (mine && ok) overheard(S, 'gossip', b); if (mine && chance(S, .22)) { const t = others(S).filter(q => q.id !== b.id && rel(S, a, q).known); if (t.length) later(S, int(S, 1, 2), 'gossipBack', pick(S, t).id, { via: b.name }); } break;
     case 'flirt': {
       const into = wantsRomance(S, b, a) && a.into.length && b.into.length;
       if (into && chance(S, clamp(.25 + rb.attr / 130 + rb.aff / 300 + a.skills.charm / 260 + (lit ? .08 : 0), .05, .95))) { both(3); rb.attr = clamp(rb.attr + (lit > 1 ? 10 : 7)); ra.attr = clamp(ra.attr + 5); pop(S, a.id, '😍'); pop(S, b.id, '😊'); fx(S, a, { fun: 12 }); }
@@ -584,7 +586,7 @@ export function pump(S) {
     if (SOBER.has(e.id) && level(S)) { S.sched.push({ d: S.day + 1, id: e.id, who: e.who, data: e.data }); continue; }
     if ((NOT_OWNER.has(e.id) && owner(S)) || (def.ok && !def.ok(S, P(S, e.who), e))) continue;
     S.cd[e.id] = S.day + (def.cd ?? 6); (S.seen ??= {})[e.id] = (S.seen[e.id] || 0) + 1; S.event = e; e.v = def.alts ? (S.seen[e.id] - 1 + (S.salt || 0)) % (def.alts.length + 1) : 0;
-    def.enter?.(S, P(S, e.who), e);
+    noteWrong(S, e.id, P(S, e.who), e); def.enter?.(S, P(S, e.who), e);
   }
 }
 const shape = e => { const d = EVENTS[e.id]; return e.v && d.alts?.[e.v - 1] ? { ...d, ...d.alts[e.v - 1] } : d; }; // the version you got
@@ -657,7 +659,7 @@ function nightly(S) {
   p.health = clamp(p.health + (n.energy > 55 ? 2.4 : -1.2) + (n.hunger > 22 ? 1.6 : -2.5) - (p.stress > 80 ? 1.8 : 0) - p.habit / 28 + p.skills.fitness / 60 - (S.chain.lump ? 3.5 : 0) - Math.max(0, a - 50) * .07);
   if (!S.drank) { if (p.habit > 50) { fx(S, p, { stress: 9 }); log(S, 'You didn\'t drink today. Your hands noticed.'); } p.habit = clamp(p.habit - 1.6); }
   dryNight(S); if (S.suspicion > 0) S.suspicion = clamp(S.suspicion - 2); S.heat = clamp(S.heat - 2);
-  if (S.affair && partner(S)) S.suspicion = clamp(S.suspicion + (has(partner(S), 'jealous') ? 11 : 6) * (p.spouse ? 1.6 : 1));
+  if (S.affair && partner(S)) S.suspicion = clamp(S.suspicion + (has(partner(S), 'jealous') ? 11 : 6) * (p.spouse ? 1.6 : 1) * (S.vice.careful === S.affair ? .5 : 1)); grudgeNight(S);
   familyNight(S); partnerNight(S); careerNight(S); arcNight(S); goalNight(S); twistNight(S);
   if (S.lean) fx(S, p, { stress: S.lean === 'safe' ? 1.5 : -1.5 });
   if (S.chain.pills && S.day - (S.chain.pillsDay || 0) >= 5) { S.chain.pills--; S.chain.pillsDay = S.day; }

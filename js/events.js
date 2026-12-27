@@ -9,7 +9,7 @@ import { VARIANTS, VARIANT_EXTRAS } from './variants.js';
 import { CAREER_EVENTS } from './career-events.js';
 import { PARTNER_EVENTS } from './partner-events.js';
 import { STORY_EVENTS } from './story-events.js';
-import { VICE_EVENTS } from './vice-events.js'; import { sip, hurt } from './vices.js';
+import { VICE_EVENTS } from './vice-events.js'; import { GRUDGE_EVENTS } from './grudge-events.js'; import { sip, hurt } from './vices.js';
 import { climb } from './career.js';
 import { maybeConceive, spouse, kidsHome, childrenOf, fillRoom } from './family.js';
 import {
@@ -202,7 +202,7 @@ export const EVENTS = {
       { label: 'Ask', run: (S, q) => { rel(S, q, me(S)).trust = clamp(trust(S, q) + 4); f(S, { stress: 7 }); return '"My sister?" That\'s a reasonable answer. You think about it until four.'; } },
       { label: 'Say nothing', run: S => { f(S, { stress: 15 }); return 'You say nothing so hard your jaw hurts.'; } },
     ] },
-  cheatedOn: { who: S => { const q = partner(S); return q && (aff(S, q) < 8 || (has(q, 'romantic') && aff(S, q) < 25)) ? q : null; }, w: () => 7, cd: 8, title: 'It\'s not what it looks like', text: (S, q) => `It's exactly what it looks like. ${q.name} pulls the sheet up. The other person says hi.`, because: (S, q) => `${q.name} had been pulling away for a while.`,
+  cheatedOn: { who: S => { const q = partner(S); return q && (aff(S, q) < 8 || (has(q, 'romantic') && aff(S, q) < 25)) ? q : null; }, w: () => 7, cd: 8, title: 'It\'s not what it looks like', text: (S, q, e) => `It's exactly what it looks like. ${q.name} pulls the sheet up. ${e?.data?.with ? `You know the other person. It's ${e.data.with}. ${e.data.with}` : 'The other person'} says hi.`, because: (S, q) => `${q.name} had been pulling away for a while.`,
     choices: [
       { label: 'End it', run: (S, q) => { split(S, me(S), q); rel(S, me(S), q).aff -= 45; f(S, { stress: 16 }); if (S.roommateId === q.id) trigger(S, 'roommateLeaves', q.id); story(S, `Caught ${q.name} cheating`); return 'You walk eleven blocks before you realize you\'re holding their toothbrush.'; } },
       { label: 'Forgive it', run: (S, q) => { rel(S, me(S), q).trust = 8; remember(S, q, me(S), 'you staying', 16, 10); f(S, { stress: 30 }); return 'You say you\'re past it. You\'re going to be saying that for a long time.'; } },
@@ -227,7 +227,7 @@ export const EVENTS = {
     ] },
 
   // ================= friends =================
-  loanAsk: { who: S => by(S, q => q.id !== S.roommateId && aff(S, q) > 10 && !rel(S, me(S), q).loan), w: S => (me(S).money > 130 ? 6 : 0), title: (S, q) => `${q.name} needs a favor`, text: (S, q) => `"I wouldn't ask." ${q.name} is asking. $100.`, because: () => 'You have a job and a face that says yes.',
+  loanAsk: { who: S => by(S, q => q.id !== S.roommateId && aff(S, q) > 10 && !rel(S, me(S), q).loan), w: S => (me(S).money > 130 ? 4.5 : 0), title: (S, q) => `${q.name} needs a favor`, text: (S, q) => `"I wouldn't ask." ${q.name} is asking. $100.`, because: () => 'You have a job and a face that says yes.',
     choices: [
       { label: 'Lend the $100', off: poor(100), run: (S, q) => { f(S, { money: -100 }); remember(S, q, me(S), 'lending $100, no questions', 17, 10); if (chance(S, .2 + trust(S, q) / 150)) later(S, int(S, 3, 7), 'paidBack', q.id, { amt: 110 }); else later(S, int(S, 4, 7), 'ghosted', q.id); return `"You're a lifesaver." You notice nobody has said when.`; } },
       { label: 'Ask what it\'s for', run: (S, q) => { if (q.habit > 25 && chance(S, .7)) { remember(S, q, me(S), 'you seeing right through them', -5, 8); q.habit = Math.max(0, q.habit - 15); return `Long silence. "...You know what it's for." You sit with ${pr(q).o} until it gets light. No money changes hands.`; } remember(S, q, me(S), 'being interrogated', -10, -5); return '"Forget it." The word "it" is doing a lot of work.'; } },
@@ -339,6 +339,6 @@ function beat(S, t) {
 export function jail(S, t, extra = 0) { S.heat = 0; S.record = true; fx(S, me(S), { stress: 20, money: -100 }); const n = 2 + extra; skipDays(S, n, 'in jail'); story(S, `Spent ${n} days in jail`); return `${t} ${n} days and a $100 fine. You learn a card game.`; }
 function leave(S, q, t) { split(S, me(S), q); remember(S, q, me(S), 'how it ended', -28, -28); if (S.roommateId === q.id) later(S, 1, 'roommateLeaves', q.id); return t; }
 
-Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS, TEMPTATIONS, CHAPTER_EVENTS, VARIANT_EXTRAS, CAREER_EVENTS, PARTNER_EVENTS, STORY_EVENTS, VICE_EVENTS);
+Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS, TEMPTATIONS, CHAPTER_EVENTS, VARIANT_EXTRAS, CAREER_EVENTS, PARTNER_EVENTS, STORY_EVENTS, VICE_EVENTS, GRUDGE_EVENTS);
 for (const [id, alts] of Object.entries(VARIANTS)) EVENTS[id].alts = alts;
 for (const id of ['tempted', 'gymPills', 'schoolCheat', 'till', 'package']) EVENTS[id].tempt = 1;

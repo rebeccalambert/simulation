@@ -39,7 +39,7 @@ const SECRET = {
 // Winning it: the next title if there is one, otherwise a bonus.
 const canRise = S => { const j = me(S).job; return j.level < 3 && j.path !== 'coast'; };
 const prize = S => { if (canRise(S)) { const w = climb(S, 60, 'Beat somebody to it'); return `You're a ${jobTitle(me(S).job).toLowerCase()} now, on $${w} a shift.${me(S).job.bluff ? ' You\'re not completely sure what one does.' : ''}`; } f(S, { money: 240, perf: 6 }); return 'It comes with $240 and a glass triangle.'; };
-const odds = S => clamp(.3 + me(S).skills.charm * .003 + me(S).skills.smarts * .003 + (me(S).job.perf - 50) * .004, .12, .85);
+const odds = S => clamp(.3 + me(S).skills.charm * .003 + me(S).skills.smarts * .003 + (me(S).job.perf - 50) * .004 + (R(S).edge || 0), .12, .85);
 const fair = S => (odds(S) > .6 ? 'You\'re the favorite' : odds(S) > .42 ? 'It could go either way' : 'You\'re not the favorite') + (canRise(S) && gap(S, me(S).job.level + 1).length ? `. You'd be bluffing: it needs ${gapText(gap(S, me(S).job.level + 1))}` : '');
 const out = (S, q) => { if (q.job) q.job = null; q.stress = clamp(q.stress + 25); };
 

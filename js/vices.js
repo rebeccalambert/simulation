@@ -6,9 +6,10 @@ import { me, P, others, rel, has, chance, int, pick, clamp, fx, log, pop, story,
 import { minor, baby, lives, isKin, kidsHome } from './family.js';
 import { jail } from './events.js';
 import { leaveVenue } from './places.js';
+import { DARES, spiteReason, spiteDone, grudgeBrewing } from './grudges.js';
 
 const pr = p => PRONOUNS[p.pro] || PRONOUNS.they, f = (S, o) => fx(S, me(S), o);
-export const freshVice = () => ({ up: 0, down: 0, calmDay: -9, plan: null, barred: 0, did: [], told: null });
+export const freshVice = () => ({ up: 0, down: 0, calmDay: -9, plan: null, barred: 0, did: [], told: null, known: {}, wrongs: {}, foes: [], black: {}, at: {}, smashed: [], careful: null });
 export const hurt = (S, n) => { const p = me(S); p.health = Math.max(Math.min(p.health, 6), p.health - n); }; // a bad night never kills you by surprise
 
 // ---------- drink ----------
@@ -78,18 +79,19 @@ export const CRIMES = {
 const friendly = (S, q) => rel(S, q, me(S)).aff > 40 || isKin(q, me(S));
 export const takeOf = (S, id, q) => { const c = CRIMES[id]; if (c.take) return c.take; const hi = Math.min(c.cap, Math.floor((q?.money || 0) * c.share)); return [Math.ceil(hi / 2), hi]; };
 export function oddsOf(S, id, who = null) { // rounded to the nearest 5%, and that rounded number is the one used
-  const c = CRIMES[id], p = me(S), q = who && P(S, who), good = [], bad = []; let o = c.base;
+  const c = CRIMES[id] || DARES[id], p = me(S), q = who && P(S, who), good = [], bad = []; let o = c.base;
   for (const [k, w] of Object.entries(c.sk)) { o += p.skills[k] * w; if (p.skills[k] >= 25) good.push(`${k} ${Math.floor(p.skills[k])}`); }
   const pl = S.vice.plan; if (c.plan && pl && pl.id === id && pl.who === who && S.day - pl.d < 8) { o += .1 * pl.n; good.push(`you've watched the place${pl.n > 1 ? ' twice' : ''}`); }
   const minus = (n, t) => { o -= n; bad.push(t); };
   const l = level(S); if (l > 1) minus(.18, l > 2 ? 'you\'re wasted' : 'you\'re drunk'); else if (l) minus(.05, 'you\'re tipsy');
-  if (p.stress > 75) minus(.1, 'your hands are shaking'); if (p.needs.energy < 15) minus(.08, 'you\'re exhausted'); if (S.heat > 12) minus(Math.min(.25, S.heat / 220), 'the police are curious');
-  const n = JOBS_DONE(S); if (n) minus(Math.min(.24, n * .05), 'you\'ve done this a lot lately'); if (id === 'wallet' && q.where === 'home' && q.act?.id !== 'sleep') minus(.15, `${q.name} is home`);
+  if (p.stress > 75) minus(.1, 'your hands are shaking'); if (p.needs.energy < 15) minus(.08, 'you\'re exhausted'); if (S.heat > 12 && !c.quiet) minus(Math.min(.25, S.heat / 220), 'the police are curious');
+  const n = c.quiet ? 0 : JOBS_DONE(S); if (n) minus(Math.min(.24, n * .05), 'you\'ve done this a lot lately'); if (id === 'wallet' && q.where === 'home' && q.act?.id !== 'sleep') minus(.15, `${q.name} is home`);
+  c.mod?.(S, q, (x, t) => { o += x; good.push(t); }, minus);
   return { p: Math.round(clamp(o, .05, c.max) * 20) / 20, good, bad };
 }
 const loot = (S, id, q) => { const [a, b] = takeOf(S, id, q), n = int(S, a, b); if (q) q.money -= n; me(S).money += n; S.heat = clamp(S.heat + CRIMES[id].heat); S.vice.did.push(S.day); S.vice.plan = null; return n; };
 const guilt = (S, n) => f(S, { stress: n * (has(me(S), 'loyal') || has(me(S), 'anxious') ? 1.6 : has(me(S), 'reckless') ? .5 : 1) });
-function nicked(S, t, n) { // caught, properly
+export function nicked(S, t, n) { // caught, properly
   S.vice.did.push(S.day); S.vice.plan = null; S.vice.up = S.vice.down = 0; const p = me(S), w = partner(S);
   if (w) remember(S, w, p, 'the call from the police station', -14, -16); for (const k of kidsHome(S)) k.stress = clamp(k.stress + 12);
   return jail(S, t, jailDays(S, n) - 2);
@@ -138,6 +140,7 @@ export function deedReason(S, id, who) {
   const p = me(S), a = ACTIONS[id], v = S.vice, q = who && P(S, who);
   if (p.where === 'venue' ? S.at !== 'bar' || (!a.bar && !a.any) : p.where !== 'home') return 'You\'re out'; if (p.where === 'home' && a.bar) return 'Not here';
   if (a.cost && p.money < a.cost) return `You need $${a.cost}`; if (a.from && S.minute < a.from) return a.from > 1000 ? 'Wait until it\'s dark' : 'Not open yet'; if (a.until && S.minute > a.until) return 'Closed for today';
+  if (a.spite) return spiteReason(S, id, who);
   if (id === 'takeUp' && !v.up || id === 'takeDown' && !v.down) return 'You don\'t have any. Someone at The Wet Sock might';
   if (id.startsWith('take') && S.pending.length) return 'Not right now';
   if (['textEx', 'tellBoss', 'sing'].includes(id) && level(S) < 2) return 'You\'re not drunk enough to think this is a good idea';
@@ -155,7 +158,7 @@ export function deedReason(S, id, who) {
 export const plan = (S, id, who) => { const x = S.vice.plan; return x && x.id === id && x.who === (who || null) && S.day - x.d < 8 ? x.n : 0; };
 export function deedDone(S, a) { // what actually happened. Crimes use the odds you were shown
   const id = a.id, q = a.who && P(S, a.who), v = S.vice, p = me(S);
-  if (q && !q.alive) return;
+  if (q && !q.alive) return; if (ACTIONS[id].spite) return spiteDone(S, a, DARES[id] ? a.arg?.odds ?? oddsOf(S, id, a.who).p : 1);
   if (id === 'scout') { const t = a.arg, n = plan(S, t.id, t.who); v.plan = { id: t.id, who: t.who || null, n: Math.min(2, n + 1), d: S.day }; return log(S, n ? 'You watch the place again. You know its bins better than your own.' : 'You watch the place for an hour. The lights go off at the same time as yours.'); }
   if (id === 'buyUp' || id === 'buyDown') { v[id === 'buyUp' ? 'up' : 'down'] += 2; S.heat = clamp(S.heat + 3); return log(S, `A person called Uncle shakes your hand, and now there's something in it. ${id === 'buyUp' ? 'For staying awake' : 'For calming down'}, twice.`); }
   if (CRIMES[id]) { const ok = chance(S, a.arg?.odds ?? oddsOf(S, id, a.who).p); return aftermath(S, `${ok ? '' : 'Caught: '}${{ shoplift: 'shoplifting', pocket: 'a stranger\'s pocket', dip: `${q?.name}'s pocket`, wallet: `${q?.name}'s wallet`, burgle: `${q?.name}'s place`, breakin: 'somebody\'s house', shop: 'the corner shop' }[id]}`.replace(/^./, c => c.toUpperCase()), () => DEED[id][ok ? 0 : 1](S, q)); }
@@ -186,5 +189,6 @@ export function viceBrewing(S, add) {
   if (mixing(S)) add('You took something to calm down', 'Don\'t drink today. The two together can stop your breathing.', true);
   if (S.sched.some(e => e.id === 'calmCrash')) add('The quiet won\'t last', 'What you turned down comes back louder.');
   for (const e of S.sched) if (e.id === 'missing' && P(S, e.who)?.alive) add(`${P(S, e.who).name}'s money`, 'They might notice it\'s gone.');
+  grudgeBrewing(S, add);
   if (S.sched.some(e => e.id === 'poster')) add('Somebody may have seen you', 'You keep thinking about that camera.', true);
 }
