@@ -1,12 +1,12 @@
 // The simulation. Pure state in, state out: no DOM, no timers, seeded randomness.
 import { NEEDS, SKILLS, TRAITS, JOBS, EDU, EDU_CREDITS, ACTIONS, SOCIALS, NAMES, LAST, PRONOUNS, LOOKS, HOMES, VENUES } from './data.js';
 import { EVENTS } from './events.js';
-import { kinship, couldConceive, folk, minor, baby, spouse, kidsHome, lives, isKin, randomBody, settle, sendAway, kidBed, setRent, divorce, lost, marry, maybeConceive, tend, familyNight, familyMorning, fillRoom } from './family.js';
+import { noteStep, kinship, couldConceive, folk, minor, baby, spouse, kidsHome, lives, isKin, randomBody, settle, sendAway, kidBed, setRent, divorce, lost, marry, maybeConceive, tend, familyNight, familyMorning, fillRoom } from './family.js';
 import { enterVenue, leaveVenue, venueMinute, venueDecide, introduce, setUp, outStart } from './places.js';
 import { goalNight } from './goals.js';
 export { present, placeBlocked, ties, homeReason, moveTo } from './places.js';
 export { progress, setGoal, epitaph } from './goals.js';
-export { folk, minor, baby, spouse, kids, kidsHome, childrenOf, lives, kinship, heirs, continueAs } from './family.js';
+export { folk, minor, baby, spouse, kids, kidsHome, childrenOf, lives, kinship, heirs, continueAs, switchTo, switchReason } from './family.js';
 
 export const SAVE_VERSION = 1;
 export const DAY_START = 420;    // 7:00
@@ -123,7 +123,8 @@ export function die(S, cause, line) {
 }
 export function killNpc(S, q, cause) {
   if (!q.alive) return; q.alive = false; q.where = 'away'; q.act = null;
-  const mate = partner(S, q) || (q.partner && P(S, q.partner)); if (mate) mate.partner = null; q.partner = null;
+  const mate = partner(S, q) || (q.partner && P(S, q.partner)); if (mate) { mate.partner = null; if (mate.id !== S.playerId && mate.spouse === q.id) mate.spouse = null; } q.partner = null;
+  if (me(S).parents?.includes(q.id)) { const w = q.spouse && P(S, q.spouse), n = Math.round(Math.max(0, q.money) * (w?.alive ? .35 : 1) / Math.max(1, Object.values(S.people).filter(k => k.alive && k.parents?.includes(q.id)).length)); if (n) { book(S, 'Other'); me(S).money += n; book(S, `What ${q.name} left you`); log(S, `${q.name} left you $${n}.`, 'good'); } }
   if (S.affair === q.id) S.affair = null; if (S.roommateId === q.id) S.roommateId = null; delete S.visits[q.id]; lost(S, q);
   if (rel(S, me(S), q).known && !kinship(S, q) && Math.abs(rel(S, me(S), q).aff) < 9 && !q.ex) (S.news ??= []).push(`${q.name} died. You didn't know them well enough to know what to do with that.`);
   else if (rel(S, me(S), q).known) { story(S, `${q.name} died. ${cause}`); S.pending.push({ id: 'funeral', who: q.id, data: { cause } }); }
@@ -645,7 +646,7 @@ export function npcLife(S, q) { // everyone else's plans fall apart too
   if (q.job) { q.job.perf = clamp(q.job.perf + int(S, -7, 7) - (q.stress > 75 ? 4 : 0)); if (q.job.perf < 6) { tell(`${q.name} got fired from ${JOBS[q.job.id].at}.`); q.job = null; q.stress = clamp(q.stress + 25); } else if (q.job.perf > 95 && q.job.level < 3) { q.job.level++; q.job.perf = 55; tell(`${q.name} got promoted${has(me(S), 'jealous') ? '. You\'re thrilled. Obviously' : ''}.`); } }
   else if (chance(S, .2)) { q.job = { id: pick(S, ['dish', 'barista', 'warehouse', 'call', 'bartender']), perf: 50, level: 0, days: 0 }; tell(`${q.name} found work at ${JOBS[q.job.id].at}.`); }
   if (!q.partner && chance(S, .025)) { const c = others(S).filter(o => o.id !== q.id && !o.partner && wantsRomance(S, q, o) && wantsRomance(S, o, q) && !o.ex); if (c.length) { const o = pick(S, c); q.partner = o.id; o.partner = q.id; tell(`${q.name} and ${o.name} are together now.`); } }
-  else if (q.partner && q.partner !== S.playerId && chance(S, .03)) { const o = P(S, q.partner); q.partner = null; if (o) o.partner = null; tell(`${q.name} and ${o?.name} broke up.`); }
+  else if (q.partner && q.partner !== S.playerId && !q.spouse && chance(S, .03)) { const o = P(S, q.partner); q.partner = null; if (o) o.partner = null; tell(`${q.name} and ${o?.name} broke up.`); }
   if (q.health <= 0 || chance(S, Math.max(0, age(S, q) - 62) ** 2 / 14000)) killNpc(S, q, q.habit > 60 ? 'Everyone saw it coming and nobody said it.' : 'It was quick, at least.');
 }
 function report(S) {
@@ -698,5 +699,6 @@ export function upgrade(S) {
   }
   for (const k of Object.values(S.people)) if (minor(S, k)) k.habit = 0;
   for (const k of Object.values(S.people)) if (k.born != null && k.school == null) k.school = clamp((Math.min(18, age(S, k)) - 5) * 2.4); S.ledger ??= []; S.mark ??= worth(S);
+  for (const p of Object.values(S.people)) if (p.spouse && S.people[p.spouse]) noteStep(S, p, S.people[p.spouse]);
   S.goal ??= null; S.goalsDone ??= []; S.loveDays ??= 0; S.at ??= null; S.regulars ??= {}; S.gen ??= 1; S.line ??= []; S.from ??= 18; S.neglect ??= 0; S.engaged ??= null; S.weddingDay ??= 0; return S;
 }

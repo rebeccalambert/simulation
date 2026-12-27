@@ -12,7 +12,10 @@ export const kids = S => childrenOf(S).filter(k => minor(S, k));                
 export const kidsHome = S => Object.values(S.people).filter(k => k.alive && minor(S, k) && k.livesWith === S.playerId);
 export const lives = (S, p) => p.id === S.playerId || p.id === S.roommateId || (me(S).spouse === p.id) || (minor(S, p) && p.livesWith === S.playerId);
 export const otherParent = (S, k, p = me(S)) => { const id = (k.parents || []).find(x => x !== p.id); const q = id && P(S, id); return q && q.alive ? q : null; };
-export const isKin = (a, b) => !!(a.parents?.includes(b.id) || b.parents?.includes(a.id) || (a.parents && b.parents && a.parents.some(x => b.parents.includes(x))));
+export const isKin = (a, b) => !!(a.parents?.includes(b.id) || b.parents?.includes(a.id) || (a.parents && b.parents && a.parents.some(x => b.parents.includes(x))) || inLaw(a, b) || inLaw(b, a));
+// Step-family counts as family, for good, even after a divorce or a death.
+const inLaw = (a, b) => !!(a.step?.includes(b.id) || a.step?.some(x => b.parents?.includes(x)));
+export function noteStep(S, a, b) { for (const [x, y] of [[a, b], [b, a]]) for (const k of childrenOf(S, x)) if (!k.parents.includes(y.id) && !k.step?.includes(y.id)) (k.step ??= []).push(y.id); }
 const word = (p, she, he, they) => ({ she, he }[p.pro] || they);
 export const childWord = k => word(k, 'daughter', 'son', 'child');
 export function kinship(S, q) {
@@ -20,6 +23,8 @@ export function kinship(S, q) {
   if (p.spouse === q.id) return 'Your ' + word(q, 'wife', 'husband', 'spouse');
   if (q.parents?.includes(p.id)) return 'Your ' + childWord(q);
   if (p.parents?.includes(q.id)) return 'Your ' + word(q, 'mother', 'father', 'parent');
+  if (q.step?.includes(p.id)) return 'Your step' + childWord(q); if (p.step?.includes(q.id)) return 'Your step' + word(q, 'mother', 'father', 'parent');
+  if (inLaw(p, q) || inLaw(q, p)) return 'Your step' + word(q, 'sister', 'brother', 'sibling');
   if (isKin(p, q)) return 'Your ' + word(q, 'sister', 'brother', 'sibling');
   return null;
 }
@@ -39,7 +44,7 @@ export function fillRoom(S) { if (S.home === 'apartment' && !roommate(S) && !spo
 export function bringHome(S, k) { k.livesWith = S.playerId; const r = roommateOut(S); settle(S, k); setRent(S); return r; }
 
 export function marry(S, q) {
-  const p = me(S), r = roommate(S); p.spouse = q.id; q.spouse = p.id; p.partner = q.id; q.partner = p.id; S.engaged = null;
+  const p = me(S), r = roommate(S); p.spouse = q.id; q.spouse = p.id; p.partner = q.id; q.partner = p.id; S.engaged = null; noteStep(S, p, q);
   if (r) roommateOut(S);
   for (const k of [...childrenOf(S, p), ...childrenOf(S, q)]) if (minor(S, k) && (k.livesWith === q.id || k.livesWith === p.id)) { k.livesWith = p.id; settle(S, k); }
   delete S.visits[q.id]; settle(S, q); setRent(S);
@@ -52,9 +57,9 @@ export function divorce(S, q) { // called by split()
   story(S, `Divorced ${q.name}`); if (shared.length) trigger(S, 'custody', q.id); else fillRoom(S);
 }
 export function lost(S, q) { // someone in the family died: who takes the children, who fills the room
-  const p = me(S), was = p.spouse === q.id; q.spouse = null; if (was) { p.spouse = null; p.money += 200; book(S, `What ${q.name} left you`); }
+  const p = me(S), was = p.spouse === q.id, left = q.spouse && P(S, q.spouse); q.spouse = null; if (was) { p.spouse = null; p.money += 200; book(S, `What ${q.name} left you`); }
   if (S.engaged === q.id) S.engaged = null; q.preg = null;
-  for (const k of childrenOf(S, q)) if (minor(S, k) && k.livesWith === q.id) { if (k.parents.includes(p.id)) { bringHome(S, k); trigger(S, 'kidArrives', k.id, { why: q.name }); } else k.livesWith = 'care'; }
+  for (const k of childrenOf(S, q)) if (minor(S, k) && k.livesWith === q.id) { if (k.parents.includes(p.id)) { bringHome(S, k); trigger(S, 'kidArrives', k.id, { why: q.name }); } else k.livesWith = left?.alive && left !== p ? left.id : 'care'; }
   if (was) fillRoom(S);
 }
 
@@ -123,6 +128,38 @@ export function grow(S, k) {
 
 // ---------- carrying on ----------
 export function heirs(S) { const p = me(S), w = p.spouse && P(S, p.spouse); return [...(w?.alive ? [w] : []), ...childrenOf(S, p)]; }
+function company(S, h, isSpouse) { // people your own age, and chemistry with everyone it applies to
+  if (!isSpouse) { const c = makeNpc(S, 'Works with you'), f = makeNpc(S, 'Old friend from school'); for (const [q, x] of [[c, 6], [f, 32]]) for (const [u, v] of [[h, q], [q, h]]) { rel(S, u, v).aff = x; rel(S, u, v).known = true; rel(S, u, v).trust = 45; } }
+  for (const q of others(S)) for (const [u, v] of [[h, q], [q, h]]) { const r = rel(S, u, v); if (!r.attr && wantsRomance(S, u, v) && v.into.length) r.attr = int(S, 5, 60); }
+}
+// Follow a grown child while the parent lives on. One way only: the parent becomes someone you know.
+export function switchReason(S, id) {
+  const p = me(S), h = P(S, id); if (!h?.alive || !h.parents?.includes(p.id) || minor(S, h) || !h.grown) return 'Not possible';
+  return S.dead || S.event || S.outcome || S.skip || !['morning', 'day'].includes(S.phase) ? 'Not right now' : Object.values(S.people).some(q => q.alive && q.preg) ? 'Wait until the baby is born' : S.adopting ? 'You\'re waiting to hear about the adoption' : S.engaged ? 'You have a wedding to get to first' : null;
+}
+export function switchTo(S, id) {
+  if (switchReason(S, id)) return false; const old = me(S), h = P(S, id), w = spouse(S);
+  const known = folk(S).filter(q => q !== h && rel(S, old, q).known), goal0 = S.goal && S.goal.id !== 'none' ? { id: S.goal.id, done: !!S.goal.done, name: old.name, raise: h.raise } : null;
+  const mate = roommate(S); if (mate) mate.role = `Used to live with ${old.name}`;
+  for (const q of folk(S)) if (q.where !== 'away') sendAway(q);
+  sendAway(old); old.role = 'Family'; old.livesWith = null; old.money = Math.max(0, old.money - S.debt - S.shark); // what they owe stays with them
+  if (w) { old.spouse = old.partner = w.id; w.spouse = w.partner = old.id; }
+  S.playerId = h.id; S.pending = []; S.sched = []; S.news = []; S.roommateId = null; S.visits = {}; S.affair = null; S.debt = S.shark = 0;
+  for (const q of [...known, old]) {
+    const r = rel(S, q, h), o = rel(S, q, old), m = rel(S, h, q); r.known = m.known = true;
+    if (q !== old && !isKin(q, h)) { r.aff = clamp(r.aff + (o.aff < -15 ? o.aff * .25 : o.aff * .3), -100, 100); if (!q.parents) q.role = `Knows ${old.name}`; }
+  }
+  const love = h.partner && P(S, h.partner); if (love) for (const [u, v] of [[h, love], [love, h]]) { const r = rel(S, u, v); r.known = true; r.aff = Math.max(r.aff, 40); r.trust = Math.max(r.trust, 50); r.attr = Math.max(r.attr, 45); r.last = S.day; }
+  h.money = Math.max(60, h.money); wake(S, h); S.home = 'apartment'; Object.assign(S, clean(S), { motherAlive: false }); S.legacy = goal0; S.line = [...(S.line || []), { name: old.name }];
+  company(S, h, false); moveIn(S, makeNpc(S, 'Roommate'));
+  S.from = age(S, h); story(S, `Left ${old.name}'s place, and started your own life`); S.day++; setRent(S); beginDay(S, true);
+  S.pending.unshift({ id: 'ownLife', who: old.id, data: { raise: Math.round(h.raise ?? 55), trait: h.hidden, edu: h.edu, money: h.money, love: love?.name || null } }); pump(S); return true;
+}
+const clean = S => ({ suspicion: 0, heat: 0, strikes: 0, record: false, chain: {}, broken: null, neglect: 0, engaged: null, drank: false, buried: false, story: [], log: [], rentDay: S.day + 5, gen: (S.gen || 1) + 1, focus: null, goal: null, goalsDone: [], loveDays: 0, promos: 0, at: null, regulars: {}, adopting: false });
+function wake(S, h) {
+  h.alive = true; h.where = 'home'; h.act = null; h.queue = []; h.livesWith = null; h.needs = { hunger: 75, energy: 90, fun: 45, social: 50 }; h.health = Math.max(60, h.health); h.stress = 40; h.revealed = h.born != null; if (!h.hidden) h.hidden = hiddenTrait(S, h.traits); if (!h.job) h.job = { id: 'dish', perf: 50, level: 0, days: 0 };
+  h.credits ??= 0; h.edu ??= 0;
+}
 export function continueAs(S, id) {
   const old = me(S), h = P(S, id); if (!S.dead || !heirs(S).includes(h)) return false;
   const isSpouse = old.spouse === h.id, w = old.spouse && P(S, old.spouse), wAlive = w?.alive && w !== h, young = minor(S, h), a0 = age(S, h);
@@ -142,17 +179,13 @@ export function continueAs(S, id) {
     if (!q.alive) continue; const r = rel(S, q, h), o = rel(S, q, old), m = rel(S, h, q); r.known = m.known = true;
     if (!isKin(q, h)) { if (o.aff < -15) { foes++; remember(S, q, h, `what ${old.name} did`, Math.round(o.aff * .45), -8); } else r.aff = clamp(r.aff + o.aff * .3, -100, 100); if (!q.parents) q.role = `Knew ${old.name}`; }
   }
-  h.alive = true; h.where = 'home'; h.act = null; h.queue = []; h.livesWith = null; h.needs = { hunger: 75, energy: 90, fun: 45, social: 50 }; h.health = Math.max(60, h.health); h.stress = 40; h.revealed = h.born != null; if (!h.hidden) h.hidden = hiddenTrait(S, h.traits); if (!h.job) h.job = { id: 'dish', perf: 50, level: 0, days: 0 };
-  h.credits ??= 0; h.edu ??= 0;
+  wake(S, h);
   // the household you wake up in
   for (const k of Object.values(S.people)) { if (!k.alive || !minor(S, k)) continue; if (k.livesWith === old.id) k.livesWith = isSpouse || (!wAlive && isKin(k, h) && !skipped) ? h.id : wAlive ? w.id : 'care'; }
   if (!isSpouse) S.home = S.home === 'motel' && !skipped ? 'motel' : 'apartment';
-  Object.assign(S, { suspicion: 0, heat: 0, strikes: 0, record: false, chain: {}, broken: null, neglect: 0, engaged: null, drank: false, buried: false, story: [], log: [], rentDay: S.day + 5, motherAlive: isSpouse && chance(S, .5), gen: (S.gen || 1) + 1, focus: null });
-  S.legacy = goal0; S.goal = null; S.goalsDone = []; S.loveDays = 0; S.promos = 0; S.at = null; S.regulars = {};
+  Object.assign(S, clean(S), { motherAlive: isSpouse && chance(S, .5) }); S.legacy = goal0;
   S.line = [...(S.line || []), { name: old.name }];
-  // people your own age, and chemistry with everyone it applies to
-  if (!isSpouse) { const c = makeNpc(S, 'Works with you'), f = makeNpc(S, 'Old friend from school'); for (const [q, x] of [[c, 6], [f, 32]]) for (const [u, v] of [[h, q], [q, h]]) { rel(S, u, v).aff = x; rel(S, u, v).known = true; rel(S, u, v).trust = 45; } }
-  for (const q of others(S)) for (const [u, v] of [[h, q], [q, h]]) { const r = rel(S, u, v); if (!r.attr && wantsRomance(S, u, v) && v.into.length) r.attr = int(S, 5, 60); }
+  company(S, h, isSpouse);
   if (S.home === 'apartment' && !kidsHome(S).length && !isSpouse) moveIn(S, makeNpc(S, 'Roommate'));
   S.from = age(S, h); story(S, `${old.name} died. ${isSpouse ? 'You carried on' : 'It was your turn'}`);
   if (S.legacy && h.born != null) S.legacy.raise = h.raise; S.day++; setRent(S); beginDay(S, true);

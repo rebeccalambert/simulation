@@ -28,6 +28,7 @@ test('every choice of every family event works and reads properly', () => {
     if (id === 'birth') { const mine = seed % 2; (mine ? p : q).preg = { by: mine ? q.id : p.id, due: 20, claim: mine && seed % 3 ? q.id : null, secret: seed % 5 === 0 }; who = mine ? null : q.id; data = { mum: mine ? p.id : q.id }; }
     if (id === 'adoptAnswer') who = null; if (id === 'paternity') k.real = other.id; if (id === 'custodyBack') k.livesWith = 'care'; if (id === 'kidArrives') data = { why: q.name }; if (id === 'grownUp') data = { home: seed % 2 === 0 };
     if (id === 'grownUp' || id === 'grownCall') { S.day += 6; F.grow(S, k); } if (id === 'inherit') { who = null; data = { old: 'Ann', parentWord: 'your mother', isSpouse: seed % 3 === 0, years: seed % 2 ? 7 : 0, carer: seed % 4 ? 'Bo' : null, care: seed % 5 === 0, raise: seed * 6, trait: 'loyal', money: 50, debt: 20, foes: seed % 3 }; }
+    if (id === 'ownLife' || id === 'parentCall') { who = q.id; q.spouse = null; if (id === 'ownLife') data = { raise: seed * 6, trait: 'loyal', edu: seed % 3, money: 100, love: seed % 2 ? 'Bo' : null }; else q.money = seed % 2 ? 200 : 0; }
     S.pending = []; G.trigger(S, id, who, data); G.pump(S); if (S.event?.id !== id) continue; const v = G.viewEvent(S); assert.doesNotMatch(JSON.stringify([v.title, v.text, v.choices.map(c => c.label)]), BAD, id); assert.ok(v.choices.some(c => !c.off), id + ' has a way out');
     const c = v.choices.find(c => c.i === i); if (!c || c.off) continue; G.resolve(S, i); n++; seen.add(id + i); assert.ok(S.outcome.text && !BAD.test(S.outcome.text), `${id}/${i}: ${S.outcome?.text}`); assert.ok(p.money >= 0 && S.debt >= 0);
     for (const x of G.kidsHome(S)) assert.equal(x.where, 'home', id); assert.ok(!(G.roommate(S) && (G.spouse(S) || G.kidsHome(S).length)), id + ': room is double-booked');
@@ -66,3 +67,15 @@ test('everyone is male or female, and old saves keep their romances', () => {
   G.upgrade(S); assert.equal(p.body, null); assert.ok(['she', 'he'].includes(q.pro)); assert.ok(G.wantsRomance(S, p, q)); p.body = 'sire'; G.setGender(S, p, 'he'); assert.ok(G.wantsRomance(S, q, p)); assert.equal(G.gender(p), 'Male');
   const was = JSON.stringify(S.people); G.upgrade(S); assert.equal(JSON.stringify(S.people), was);
 });
+
+test('you can live as a grown child while the parent lives on', () => {
+  for (let seed = 1; seed < 9; seed++) for (const married of [true, false]) {
+    const { S, p, q, ks: [k, sib] } = family(seed, [17, 6], { married }); assert.ok(F.switchReason(S, k.id)); S.day += 2; F.grow(S, k); S.phase = 'morning'; p.money = 900; S.debt = 200; G.rel(S, k, p).aff = G.rel(S, p, k).aff = 50; assert.equal(F.switchReason(S, k.id), null); assert.ok(F.switchReason(S, sib.id)); assert.ok(F.switchReason(S, q.id));
+    k.partner = null; q.preg = { by: p.id, due: S.day + 2 }; assert.match(F.switchReason(S, k.id), /baby/); q.preg = null;
+    assert.ok(F.switchTo(S, k.id)); assert.equal(G.me(S), k); assert.ok(p.alive); assert.equal(p.money, 700); assert.equal(S.debt, 0); assert.match(G.kinship(S, p), /mother|father/); assert.ok(!G.lives(S, p)); assert.equal(sib.livesWith, p.id); assert.equal(p.where, 'away');
+    if (married) { assert.equal(p.spouse, q.id); assert.equal(q.partner, p.id); } assert.ok(!G.wantsRomance(S, k, p)); assert.ok(!BAD.test(JSON.stringify({ ...G.viewEvent(S), because: '', who: '', choices: G.viewEvent(S).choices.map(c => c.label) }))); G.resolve(S, 0); assert.ok(!BAD.test(S.outcome.text), S.outcome.text); G.dismiss(S);
+    const T = JSON.parse(JSON.stringify(S)); G.upgrade(T); G.setGoal(T, 'none'); for (let i = 0; i < 12000 && !T.dead; i++) { if (T.outcome) G.dismiss(T); else if (T.event) G.resolve(T, G.viewEvent(T).choices.find(c => !c.off).i); else if (T.phase === 'night') G.nextDay(T); else if (T.phase === 'morning') G.setPlan(T, { focus: 'rest' }); else G.step(T); } assert.ok(T.dead || T.day > S.day + 5);
+    S.pending = []; const cash = k.money; p.money = 600; G.killNpc(S, p, 'x'); assert.equal(k.money, cash + (married ? 105 : 300)); assert.equal(sib.livesWith, married ? q.id : 'care'); if (married) assert.equal(q.spouse, null);
+  }
+});
+test('step-family is family for good', () => { const { S, p, q, ks: [k] } = family(4, [17]); const s = G.others(S).find(o => o !== q && o !== p); G.split(S, p, q); G.setPartner(S, p, s); F.marry(S, s); S.day += 2; F.grow(S, k); s.age0 = k.age0; s.into = k.into = ['she', 'he']; assert.ok(!G.wantsRomance(S, k, s) && !G.wantsRomance(S, s, k)); s.alive = false; p.spouse = s.spouse = null; assert.ok(!G.wantsRomance(S, k, s)); });
