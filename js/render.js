@@ -150,7 +150,7 @@ function head(c, L, o) {
   c.fillStyle = INK; const blink = o.sleep || (o.t * 1000 + (o.seed || 0) * 700) % 3700 < 130, ex = 2;
   if (blink) { c.fillRect(ex - 8, -59, 5, 1.8); c.fillRect(ex + 3, -59, 5, 1.8); } else { c.beginPath(); c.arc(ex - 5.5, -59, 2.2, 0, 7); c.arc(ex + 5.5, -59, 2.2, 0, 7); c.fill(); }
   c.strokeStyle = INK; c.lineWidth = 1.7; c.lineCap = 'round'; c.beginPath();
-  if (o.mood < 0) { c.arc(ex, -49, 3.4, Math.PI * 1.15, Math.PI * 1.85); c.moveTo(ex - 9, -65); c.lineTo(ex - 3, -63); c.moveTo(ex + 9, -65); c.lineTo(ex + 3, -63); } else if (o.mood > 0) c.arc(ex, -54, 4, .15 * Math.PI, .85 * Math.PI); else { c.moveTo(ex - 3, -51.5); c.lineTo(ex + 3, -51.5); } c.stroke();
+  if (o.mood < 0) { c.arc(ex, -49, 3.4, Math.PI * 1.15, Math.PI * 1.85); const kid = o.age < 18, out = kid ? -63 : -65, inn = kid ? -65.5 : -63; c.moveTo(ex - 9, out); c.lineTo(ex - 3, inn); c.moveTo(ex + 9, out); c.lineTo(ex + 3, inn); } else if (o.mood > 0) c.arc(ex, -54, 4, .15 * Math.PI, .85 * Math.PI); else { c.moveTo(ex - 3, -51.5); c.lineTo(ex + 3, -51.5); } c.stroke();
   c.fillStyle = 'rgba(226,85,63,.25)'; c.beginPath(); c.arc(ex - 9, -54, 2.8, 0, 7); c.arc(ex + 9, -54, 2.8, 0, 7); c.fill();
 }
 export function drawPerson(c, L, x, y, o) {
@@ -206,7 +206,7 @@ export function draw(c, cw, ch, S, dt, t, speed, ageOf) {
     if (Math.abs(dy) > .5) { const m = Math.min(Math.abs(dy), v * 2.4); s.y += Math.sign(dy) * m; moving = true; if (Math.abs(s.x - 360) > 4) s.x = 360; } else if (Math.abs(dx) > .5) { s.x += Math.sign(dx) * Math.min(Math.abs(dx), v * (Math.abs(dx) > 60 ? 3 : 1.15)); moving = true; }
     const act = p.act, d = act && (SOCIALS[act.id] || ACTIONS[act.id]), doing = act?.phase === 'do' && !moving; let pose = moving ? 'walk' : 'stand';
     if (doing) pose = d.pose || (act.soc || act.id === 'listen' ? 'talk' : 'use'); if (act?.id === 'scroll' && doing && !lives(S, p)) pose = 'sit';
-    const mood = p.stress > 65 || p.needs.hunger < 15 || p.needs.energy < 12 ? -1 : p.stress < 35 && p.needs.fun > 45 ? 1 : 0; let seed = 0; for (const ch of p.id) seed += ch.charCodeAt(0);
+    const mood = p.stress > 65 || p.needs.hunger < 15 || p.needs.energy < 12 || (minor(S, p) && p.livesWith === S.playerId && p.care < 30) ? -1 : p.stress < 35 && p.needs.fun > 45 ? 1 : 0; let seed = 0; for (const ch of p.id) seed += ch.charCodeAt(0);
     const hide = doing && act.id === 'shower'; if (hide) { c.save(); c.globalAlpha = .45; }
     const kid = minor(S, p), k = kid ? sizeOf(age(S, p)) : 1; const bunk = pose === 'lie' && kid && HOMES[S.home].objs.bed2 && at0.filter(q => !baby(S, q)).indexOf(p) === 1 ? 40 : 0; const sy = s.y - bunk;
     drawPerson(c, p.look, s.x, sy, { k, pose, face: pose === 'lie' ? 1 : p.face || 1, t, mood, seed, sleep: act?.id === 'sleep' || (act?.id === 'nap' && doing), age: ageOf(p) });

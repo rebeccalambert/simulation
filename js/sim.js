@@ -729,7 +729,7 @@ export function upgrade(S) {
     if (p.pro === 'they') setGender(S, p, p.body === 'carry' ? 'she' : p.body === 'sire' ? 'he' : [...p.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 2 ? 'he' : 'she');
     p.body ??= p.pro === 'he' ? 'sire' : 'carry';
   }
-  for (const k of Object.values(S.people)) if (minor(S, k)) k.habit = 0;
+  for (const k of Object.values(S.people)) if (minor(S, k)) { k.habit = 0; if (k.needs.energy < 12) k.needs.energy = 80; } // older saves: children never got their sleep back
   for (const k of Object.values(S.people)) if (k.born != null && k.school == null) k.school = clamp((Math.min(18, age(S, k)) - 5) * 2.4); S.ledger ??= []; S.mark ??= worth(S);
   for (const p of Object.values(S.people)) if (p.spouse && S.people[p.spouse]) noteStep(S, p, S.people[p.spouse]);
   S.goal ??= null; S.goalsDone ??= []; S.loveDays ??= 0; S.at ??= null; S.regulars ??= {}; S.gen ??= 1; S.line ??= []; S.from ??= 18; S.neglect ??= 0; S.engaged ??= null; S.weddingDay ??= 0;

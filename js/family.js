@@ -111,6 +111,7 @@ export function familyNight(S) {
     } else { k.care += (55 - k.care) * .1; if (mine) { if (k.livesWith !== 'care') bill += 16; if (S.day - (r.last || 0) > 4) r.aff = clamp(r.aff - 1.6, -100, 100); } }
     if (a >= 5) learn(S, k, p.edu, k.care >= 35);
     if (a >= 3) childStress(S, k);
+    k.needs.energy = clamp(k.needs.energy + 80); for (const n of ['hunger', 'fun', 'social']) k.needs[n] = clamp(k.needs[n] + 45); // a night's sleep, and breakfast
     k.raise += ((k.care + (r.aff + 100) / 2) / 2 - k.raise) * .06;
   }
   if (bill) { charge(S, bill); book(S, 'Raising children'); log(S, `Raising children cost $${bill} today.`); }

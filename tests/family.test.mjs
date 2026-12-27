@@ -79,3 +79,11 @@ test('you can live as a grown child while the parent lives on', () => {
   }
 });
 test('step-family is family for good', () => { const { S, p, q, ks: [k] } = family(4, [17]); const s = G.others(S).find(o => o !== q && o !== p); G.split(S, p, q); G.setPartner(S, p, s); F.marry(S, s); S.day += 2; F.grow(S, k); s.age0 = k.age0; s.into = k.into = ['she', 'he']; assert.ok(!G.wantsRomance(S, k, s) && !G.wantsRomance(S, s, k)); s.alive = false; p.spouse = s.spouse = null; assert.ok(!G.wantsRomance(S, k, s)); });
+test('children sleep, so they only look unhappy when something is wrong', () => {
+  let tired = 0, n = 0;
+  for (let seed = 1; seed < 7; seed++) {
+    const { S, ks } = family(seed, [6, 11]); for (const k of ks) k.needs.energy = 0; G.upgrade(S); for (const k of ks) assert.ok(k.needs.energy > 50); G.setGoal(S, 'none'); const last = S.day + 6;
+    for (let i = 0; i < 14000 && !S.dead && S.day < last; i++) { if (S.outcome) G.dismiss(S); else if (S.event) G.resolve(S, G.viewEvent(S).choices.find(c => !c.off).i); else if (S.phase === 'night') G.nextDay(S); else if (S.phase === 'morning') G.setPlan(S, 'rest'); else { G.step(S); for (const k of ks) if (G.minor(S, k)) { n++; tired += k.needs.energy < 12; } } }
+  }
+  assert.ok(n > 5000, `only ${n}`); assert.ok(tired / n < .05, `${tired} of ${n}`);
+});
