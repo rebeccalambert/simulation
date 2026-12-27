@@ -1,11 +1,11 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import * as G from '../js/sim.js'; import { EVENTS } from '../js/events.js'; import { ACTIONS, JOBS, HOMES, OBJ_ACTS, SOCIALS } from '../js/data.js'; import { PLACE_EVENTS } from '../js/place-events.js'; import { FAMILY_EVENTS } from '../js/family-events.js'; import { play } from './bot.mjs';
+import * as G from '../js/sim.js'; import { EVENTS } from '../js/events.js'; import { ACTIONS, JOBS, HOMES, OBJ_ACTS, SOCIALS } from '../js/data.js'; import { PLACE_EVENTS } from '../js/place-events.js'; import { FAMILY_EVENTS } from '../js/family-events.js'; import { TEMPTATIONS } from '../js/temptations.js'; import { CHAPTER_EVENTS } from '../js/chapter-events.js'; import { VARIANT_EXTRAS } from '../js/variants.js'; import { play } from './bot.mjs';
 const fresh = (seed = 5, traits = ['hothead', 'romantic']) => G.newGame({ name: 'T', look: { skin: '#e8b48c', hair: '#2a1d1a', style: 'bob', shirt: '#2f6fd6' }, traits, seed });
 const BAD = /undefined|NaN|\[object|null/;
 
 test('every choice of every event works and reads properly', () => {
   let n = 0;
-  for (const id of Object.keys(EVENTS).filter(k => !FAMILY_EVENTS[k] && !PLACE_EVENTS[k])) for (let seed = 1; seed <= 14; seed++) for (const home of ['apartment', 'motel']) for (let i = 0; i < EVENTS[id].choices.length; i++) {
+  for (const id of Object.keys(EVENTS).filter(k => !FAMILY_EVENTS[k] && !PLACE_EVENTS[k] && !TEMPTATIONS[k] && !CHAPTER_EVENTS[k] && !VARIANT_EXTRAS[k])) for (let seed = 1; seed <= 14; seed++) for (const home of ['apartment', 'motel']) for (let i = 0; i < EVENTS[id].choices.length; i++) {
     const S = fresh(seed); S.day = 12; S.pending = []; S.event = null; G.setPlan(S, { focus: 'rest' }); const p = G.me(S), qs = G.others(S), mate = G.roommate(S), q = qs[seed % qs.length], other = qs[(seed + 1) % qs.length];
     p.money = seed % 2 ? 900 : 30; p.needs.energy = 20; p.health = seed % 3 ? 80 : 20; p.habit = 60; S.shark = 200; S.sharkDay = 12; S.debt = 950; S.broken = 'sink'; S.chain.mother = 1; S.heat = 40; p.partner = q.id; q.partner = p.id; S.affair = other.id; S.suspicion = 60;
     if (home === 'motel') G.moveHome(S, 'motel');

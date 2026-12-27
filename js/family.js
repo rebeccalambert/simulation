@@ -155,7 +155,7 @@ export function switchTo(S, id) {
   S.from = age(S, h); story(S, `Left ${old.name}'s place, and started your own life`); S.day++; setRent(S); beginDay(S, true);
   S.pending.unshift({ id: 'ownLife', who: old.id, data: { raise: Math.round(h.raise ?? 55), trait: h.hidden, edu: h.edu, money: h.money, love: love?.name || null } }); pump(S); return true;
 }
-const clean = S => ({ suspicion: 0, heat: 0, strikes: 0, record: false, chain: {}, broken: null, neglect: 0, engaged: null, drank: false, buried: false, story: [], log: [], rentDay: S.day + 5, gen: (S.gen || 1) + 1, focus: null, goal: null, goalsDone: [], loveDays: 0, promos: 0, at: null, regulars: {}, adopting: false });
+const clean = S => ({ suspicion: 0, heat: 0, strikes: 0, record: false, chain: {}, broken: null, neglect: 0, engaged: null, drank: false, buried: false, story: [], log: [], rentDay: S.day + 5, gen: (S.gen || 1) + 1, focus: null, goal: null, goalsDone: [], loveDays: 0, promos: 0, at: null, regulars: {}, adopting: false, chapter: null, lean: null, twist: null, pastTwists: [], seen: Object.fromEntries(Object.entries(S.seen || {}).map(([k, n]) => [k, n >> 1])) });
 function wake(S, h) {
   h.alive = true; h.where = 'home'; h.act = null; h.queue = []; h.livesWith = null; h.needs = { hunger: 75, energy: 90, fun: 45, social: 50 }; h.health = Math.max(60, h.health); h.stress = 40; h.revealed = h.born != null; if (!h.hidden) h.hidden = hiddenTrait(S, h.traits); if (!h.job) h.job = { id: 'dish', perf: 50, level: 0, days: 0 };
   h.credits ??= 0; h.edu ??= 0;

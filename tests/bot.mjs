@@ -1,11 +1,11 @@
 // Plays whole lives with no UI. `style` controls how sensible the player is.
 import * as G from '../js/sim.js';
-import { TRAITS, JOBS, GOALS, HOMES, VENUES } from '../js/data.js';
+import { TRAITS, JOBS, GOALS, HOMES, VENUES } from '../js/data.js'; import { EVENTS } from '../js/events.js';
 const keys = Object.keys(TRAITS);
 // Imagines each choice a few times with different luck, like a person weighing it up. It can't see the real roll.
 function think(S, ok) {
   let best = ok[0].i, top = -1e9; const worth = X => { const p = G.me(X); return p.money * .12 - (X.debt + X.shark) * .1 + p.health * 1.2 - p.stress * .7 + p.needs.energy * .2 + (p.job ? 25 + p.job.perf * .3 : 0) - X.heat * .5 - X.strikes * 30 - p.habit * .4 - (X.skip ? 40 : 0) - (X.dead ? 500 : 0) + G.folk(X).reduce((a, q) => a + G.rel(X, q, p).aff, 0) * .25; };
-  for (const c of ok) { let v = 0; for (let k = 1; k <= 3; k++) { const X = structuredClone(S); X.rng = (S.rng ^ (k * 99991)) | 0; G.resolve(X, c.i); v += worth(X); } if (v > top) { top = v; best = c.i; } }
+  for (const c of ok) { let v = EVENTS[S.event.id].choices[c.i]?.bad ? -120 : 0; /* reads the warning; the cost comes later, so it can't be simulated here */ for (let k = 1; k <= 3; k++) { const X = structuredClone(S); X.rng = (S.rng ^ (k * 99991)) | 0; G.resolve(X, c.i); v += worth(X); } if (v > top) { top = v; best = c.i; } }
   return best;
 }
 export function play(seed, style = 'sensible', maxDays = 140, hook, lineage = false, chase = null) {

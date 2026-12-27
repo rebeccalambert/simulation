@@ -38,6 +38,7 @@ const X = '<button class="x" data-do="close" aria-label="Close">×</button>';
 const top = (h, p = '', x = true, pre = '') => `<div class="top">${pre}<div><h2>${esc(h)}</h2>${p ? `<p>${p}</p>` : ''}</div>${x ? X : ''}</div>`;
 const face = (p, m = 0, s = '') => `<canvas class="face ${s}" data-p="${p.id}" data-m="${m}" aria-hidden="true"></canvas>`;
 const moodAt = q => { const a = G.rel(S, q, G.me(S)).aff; return a > 14 ? 1 : a < -8 ? -1 : 0; };
+const twistHtml = () => { const t = G.twist(S); return t ? `<div class="trouble twist"><b>Today: ${esc(t.t)}</b>${esc(t.d)}</div>` : ''; };
 const troubleHtml = list => list.map(b => `<div class="trouble ${b.hot ? '' : 'mild'}"><b>${esc(b.t)}</b>${esc(b.d)}</div>`).join('');
 
 let plan = {};
@@ -47,11 +48,11 @@ function showMorning() {
   show('morning', `${top(`Day ${S.day}`, `${esc(p.name)}, ${G.age(S, p)}. ${p.job ? `${esc(G.jobTitle(p.job))}, ${clock(JOBS[p.job.id].start)} to ${clock(JOBS[p.job.id].end)}` : 'No job'}. Rent in ${G.rentIn(S)} day${G.rentIn(S) === 1 ? '' : 's'}.`, false)}
     ${S.day === 1 ? '<p class="lead">Pick one thing to focus on today. The rest of the day runs on habit and personality. Tap people and objects to step in.</p>' : ''}
     ${S.rentPaid?.d === S.day ? `<div class="trouble mild"><b>Rent day</b>You paid $${S.rentPaid.n}. You have $${p.money} left. Next rent in ${G.rentIn(S)} days.</div>` : ''}
-    ${troubleHtml(b.slice(0, 3))}
+    ${twistHtml()}${troubleHtml(b.slice(0, 3))}
     ${S.debt + S.shark && p.money ? `<button class="opt" data-do="money">Pay off what you owe<small>$${S.debt + S.shark} in total</small></button>` : ''}
     <h3>What's today about?</h3>
-    <div class="list two">${opts.map(o => `<button class="opt" data-do="focus" data-id="${o.id}" ${o.blocked ? 'disabled' : ''}>${FOCUS[o.id].name}<small>${o.blocked ? esc(o.blocked) : FOCUS[o.id].sub}</small>${o.against ? `<small class="no">${TRAITS[o.against].name}: hates this</small>` : o.loves ? `<small class="yes">${TRAITS[o.loves].name}: loves this</small>` : ''}</button>`).join('')}</div>
-    ${p.job ? `<button class="opt" data-do="sick" aria-pressed="${!!plan.sick}">Call in sick today<small>No pay, and your boss will remember</small></button>` : ''}`, { close: false });
+    <div class="list two">${opts.map(o => `<button class="opt" data-do="focus" data-id="${o.id}" ${o.blocked ? 'disabled' : ''}>${FOCUS[o.id].name}<small>${o.blocked ? esc(o.blocked) : FOCUS[o.id].sub}</small>${o.today && !o.blocked ? `<small class="${o.today.good ? 'yes' : 'no'}">Today: ${esc(o.today.t)}</small>` : ''}${o.against ? `<small class="no">${TRAITS[o.against].name}: hates this</small>` : o.loves ? `<small class="yes">${TRAITS[o.loves].name}: loves this</small>` : ''}</button>`).join('')}</div>
+    ${p.job ? `<button class="opt" data-do="sick" aria-pressed="${!!plan.sick}">Call in sick today<small>${G.sickFree(S) ? 'No pay, but nobody will blame you today' : 'No pay, and your boss will remember'}</small></button>` : ''}`, { close: false });
 }
 function showPick() {
   const p = G.me(S), kind = FOCUS[plan.pick].pick; let rows = '';
@@ -64,9 +65,9 @@ function showPick() {
 function begin(focus, arg) { G.setPlan(S, { focus, arg, sick: plan.sick }); plan = {}; hide(); sound('good'); save(); }
 
 function showEvent() {
-  const v = G.viewEvent(S); sound('trouble');
-  show('event', `${top(v.title, '', false, v.who ? face(v.who, moodAt(v.who)) : '')}<p class="lead">${esc(v.text)}</p>${v.because ? `<p class="why">Why: ${esc(v.because)}</p>` : ''}
-    <div class="list">${v.choices.map(c => `<button class="opt" data-do="choose" data-i="${c.i}" ${c.off ? 'disabled' : ''}>${esc(c.label)}${c.off || c.hint ? `<small>${esc(c.off || (SKILLS.includes(c.hint.toLowerCase()) ? `Depends on ${c.hint} (yours is ${Math.floor(G.me(S).skills[c.hint.toLowerCase()])})` : c.hint))}</small>` : ''}</button>`).join('')}</div>`, { cls: 'event', close: false });
+  const v = G.viewEvent(S); sound(v.mark ? 'night' : 'trouble');
+  show('event', `${v.mark ? '<p class="mark">A new chapter</p>' : ''}${top(v.title, '', false, v.who ? face(v.who, moodAt(v.who)) : '')}<p class="lead">${esc(v.text)}</p>${v.because ? `<p class="why">Why: ${esc(v.because)}</p>` : ''}
+    <div class="list">${v.choices.map(c => `<button class="opt" data-do="choose" data-i="${c.i}" ${c.off ? 'disabled' : ''}>${esc(c.label)}${c.off || c.hint ? `<small>${esc(c.off || (SKILLS.includes(c.hint.toLowerCase()) ? `Depends on ${c.hint} (yours is ${Math.floor(G.me(S).skills[c.hint.toLowerCase()])})` : c.hint))}</small>` : ''}</button>`).join('')}</div>`, { cls: v.mark ? 'event chapter' : 'event', close: false });
 }
 function showOutcome() {
   const o = S.outcome;
@@ -146,7 +147,7 @@ function showLife() {
     <h3>Family</h3><p>${[G.spouse(S) ? `Married to ${esc(G.spouse(S).name)}.` : G.partner(S) ? `With ${esc(G.partner(S).name)}, not married.` : 'Single.', p.preg ? 'Pregnant.' : '', G.childrenOf(S).length ? `Children: ${G.childrenOf(S).map(k => `${esc(k.name)} (${G.age(S, k) || 'newborn'})`).join(', ')}.` : 'No children.', S.line?.length ? `You came after ${esc(S.line.map(x => x.name).join(', then '))}.` : ''].filter(Boolean).join(' ')}</p>
     <h3>Your story so far</h3><div class="lines">${S.story.slice(-14).map(s => `<div><span>${s.age}</span>${esc(s.t)}</div>`).join('')}</div>`);
 }
-function showTrouble() { const b = G.brewing(S); show('trouble', `${top('Brewing', b.length ? 'Most disasters give you a warning. These are yours.' : '')}${b.length ? troubleHtml(b) : '<p class="lead">Nothing you know about.</p>'}<h3>Today</h3><div class="lines">${S.log.filter(l => l.d === S.day).slice(-12).reverse().map(l => `<div class="${l.k === 'event' ? '' : esc(l.k)}">${esc(l.t)}</div>`).join('') || '<div>Nothing yet.</div>'}</div>`); }
+function showTrouble() { const b = G.brewing(S); show('trouble', `${top('Brewing', b.length ? 'Most disasters give you a warning. These are yours.' : '')}${b.length ? troubleHtml(b) : '<p class="lead">Nothing you know about.</p>'}${twistHtml()}<h3>Today</h3><div class="lines">${S.log.filter(l => l.d === S.day).slice(-12).reverse().map(l => `<div class="${l.k === 'event' ? '' : esc(l.k)}">${esc(l.t)}</div>`).join('') || '<div>Nothing yet.</div>'}</div>`); }
 function showObj(id) {
   const at = S.at && VENUES[S.at], o = (at || HOMES[S.home]).objs[id], p = G.me(S); if (!at && p.where !== 'home') return say('You\'re out. Home will have to wait.');
   let ids = at ? VENUE_ACTS[id] : OBJ_ACTS[id].filter(a => a !== 'apply' && !(a === 'fix' && !S.broken) && !(a === 'group' && p.habit < 20)); if (!at && id === 'desk' && HOMES[S.home].objs.toolbox.hide) ids = ids.concat(S.broken ? ['fix'] : [], 'tinker');
@@ -162,7 +163,7 @@ function showPast(i) {
   const l = Store.past(); if (i != null && l[i]) { const x = l[i]; return show('past1', `${top(`${x.name}, ${x.from ?? 18} to ${x.age}`, esc(x.cause))}<p class="lead">${esc(x.line)}</p><div class="lines">${(x.story || []).map(s => `<div><span>${esc(s.age)}</span>${esc(s.t)}</div>`).join('')}</div><button class="big alt" data-do="pasts">All past lives</button>`); }
   show('past', `${top('Past lives')}<div class="list">${l.map((x, n) => `<button class="opt" data-do="past1" data-i="${n}">${esc(x.name)}, ${esc(x.from ?? 18)} to ${esc(x.age)}<small>${x.gen > 1 ? `Generation ${esc(x.gen)}. ` : ''}${esc(x.cause)}</small></button>`).join('') || '<p>Nobody has died yet. Give it time.</p>'}</div>`);
 }
-const HOWTO = `<div class="list"><p><b>Pick a focus each morning.</b> One big thing a day. There's never time for everything.</p><p><b>Step in when you want.</b> Tap a person or an object. Otherwise your personality takes over.</p><p><b>Watch the stress bar.</b> At the top, you stop being in charge.</p><p><b>Grant wants when you can.</b> Tap one to do it. It's the best stress relief there is.</p><p><b>Check Trouble.</b> Nearly every disaster shows up there first.</p><p><b>Go out to meet people.</b> Tap the front door, or pick Go out in the morning. The gym, night school and bar each draw a different crowd.</p><p><b>Want something big.</b> Your life goal and other homes are under Life.</p><p><b>Family is up to you, mostly.</b> Partners move in when you marry. Pregnancy can happen without planning it. Children cost money and time, and they remember. Help with homework and they can start adult life with a degree. Once they're grown, open their page to live as them.</p><p><b>Death isn't always the end.</b> Carry on as your spouse or your child.</p><p><b>Time stops when you close the game.</b> There's one save, and no going back.</p></div>`;
+const HOWTO = `<div class="list"><p><b>Pick a focus each morning.</b> One big thing a day. There's never time for everything.</p><p><b>Step in when you want.</b> Tap a person or an object. Otherwise your personality takes over.</p><p><b>Watch the stress bar.</b> At the top, you stop being in charge.</p><p><b>Grant wants when you can.</b> Tap one to do it. It's the best stress relief there is.</p><p><b>Check Trouble.</b> Nearly every disaster shows up there first.</p><p><b>Read the small print on a bad idea.</b> It feels good now, and it always says what it could cost.</p><p><b>Look at the morning.</b> Some days are different, and one focus is worth much more than usual.</p><p><b>Go out to meet people.</b> Tap the front door, or pick Go out in the morning. The gym, night school and bar each draw a different crowd.</p><p><b>Want something big.</b> Your life goal and other homes are under Life.</p><p><b>Family is up to you, mostly.</b> Partners move in when you marry. Pregnancy can happen without planning it. Children cost money and time, and they remember. Help with homework and they can start adult life with a degree. Once they're grown, open their page to live as them.</p><p><b>Death isn't always the end.</b> Carry on as your spouse or your child.</p><p><b>Time stops when you close the game.</b> There's one save, and no going back.</p></div>`;
 
 // ---------- creating a person ----------
 let mk = null;

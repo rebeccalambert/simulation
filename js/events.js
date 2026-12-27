@@ -3,6 +3,9 @@
 import { JOBS, PRONOUNS, TRAITS } from './data.js';
 import { PLACE_EVENTS } from './place-events.js';
 import { FAMILY_EVENTS } from './family-events.js';
+import { TEMPTATIONS } from './temptations.js';
+import { CHAPTER_EVENTS } from './chapter-events.js';
+import { VARIANTS, VARIANT_EXTRAS } from './variants.js';
 import { maybeConceive, spouse, kidsHome, childrenOf, fillRoom } from './family.js';
 import {
   me, P, others, rel, has, chance, int, pick, clamp, fx, log, story, remember, later, trigger, loseJob, setPartner, split, skipDays,
@@ -123,7 +126,7 @@ export const EVENTS = {
   promotion: { cd: 0, ok: S => !!me(S).job, title: 'They want you to do more', text: S => `A promotion at ${JOBS[me(S).job.id].at}. More money. Also more of this.`, because: () => 'You\'ve been good at it. This is what happens.',
     choices: [
       { label: 'Take it', run: S => { const j = me(S).job; j.level++; S.promos = (S.promos || 0) + 1; j.perf = 58; f(S, { stress: 12 }); story(S, `Promoted: ${jobTitle(j)}`); const c = coworker(S); if (c && chance(S, .55)) { remember(S, c, me(S), 'you taking that promotion', -14, -6); return `$${wage(j)} a shift now. ${c.name} was up for it too. ${c.name} says congratulations with ${pr(c).p} whole face except the eyes.`; } return `$${wage(j)} a shift now. You get a lanyard.`; } },
-      { label: 'Turn it down', run: S => { f(S, { stress: has(me(S), 'ambitious') ? 14 : -8, perf: -8 }); return 'You say you like where you are. Everyone looks at you like you\'ve joined a cult.'; } },
+      { label: 'Turn it down', run: S => { me(S).job.days = -12; f(S, { stress: has(me(S), 'ambitious') ? 14 : -8, perf: -8 }); return 'You say you like where you are. Everyone looks at you like you\'ve joined a cult.'; } },
     ] },
   mistake: { w: S => (atWork(S) ? (tired(S) ? 12 : me(S).stress > 65 ? 8 : 1.5) : 0), cd: 9, title: 'That was the wrong button', text: 'Something expensive is making a noise. In about ninety seconds, someone\'s going to ask who did it.', because: S => tired(S) ? 'You\'re running on no sleep.' : me(S).stress > 65 ? 'Your head is anywhere but here.' : 'Just one of those days.',
     choices: [
@@ -181,7 +184,7 @@ export const EVENTS = {
       { label: 'Lie', hint: 'Charm', run: (S, q) => { if (check(S, .1, 'charm', .006)) { S.suspicion = 45; f(S, { stress: 18 }); return `You build a whole person, right there: a cousin, with a name. ${q.name} wants to believe you so badly. That's the part you'll remember.`; } S.affair = null; return leave(S, q, `${q.name} reads your own message back to you, in your voice. Then the door.`); } },
       { label: 'Say it was their fault', run: (S, q) => { S.affair = null; f(S, { stress: -4 }); remember(S, q, me(S), 'you blaming them for it', -30, -30); return leave(S, q, `Something goes out behind ${q.name}'s eyes. A mug hits the wall next to your head. It was a gift.`); } },
     ] },
-  suspicionBoils: { who: S => (S.suspicion > 42 ? partner(S) : null), w: S => S.suspicion / 3.2, cd: 2, title: (S, q) => `${q.name} asks where you were`, text: (S, q) => 'It\'s a normal question, asked in a normal voice, for the third time.', because: S => (S.affair ? 'You\'re having an affair.' : 'You\'ve been flirting around, and people talk.'),
+  suspicionBoils: { who: S => (S.suspicion > 42 ? partner(S) : null), w: S => S.suspicion / 3.2, cd: 4, title: (S, q) => `${q.name} asks where you were`, text: (S, q) => 'It\'s a normal question, asked in a normal voice, for the third time.', because: S => (S.affair ? 'You\'re having an affair.' : 'You\'ve been flirting around, and people talk.'),
     choices: [
       { label: 'Confess', if: S => !!S.affair, run: (S, q) => { trigger(S, 'exposed', q.id); return 'You open your mouth, and it\'s already in the room.'; } },
       { label: 'Laugh it off', hint: 'Charm', run: (S, q) => { if (check(S, .3, 'charm')) { S.suspicion = clamp(S.suspicion - 26); return 'You make a joke. It\'s a good joke. It has to be.'; } if (S.affair) { trigger(S, 'exposed', q.id); return `${q.name} doesn't laugh. ${q.name} holds out a hand for your phone.`; } remember(S, q, me(S), 'you laughing at them', -13, -14); return `${q.name} was not joking.`; } },
@@ -328,7 +331,9 @@ function beat(S, t) {
   const p = me(S); if (p.health < 22 && chance(S, .5)) { die(S, 'Owed money to the wrong people', 'Sunshine Cash sent flowers. The card had a payment link.'); return ''; }
   fx(S, p, { health: -21, stress: 16 }); const l = p.money; const take = Math.min(S.shark, Math.round(l * .5)); p.money -= take; S.shark = Math.max(0, S.shark - take); if (S.shark === 0) return `${t} They take $${take}, which covers it, and one of your teeth, which doesn't.`; return `${t} They're quick and quite professional. They take $${take} off the total, out of your jacket.`;
 }
-function jail(S, t, extra = 0) { S.heat = 0; S.record = true; fx(S, me(S), { stress: 20, money: -100 }); const n = 2 + extra; skipDays(S, n, 'in jail'); story(S, `Spent ${n} days in jail`); return `${t} ${n} days and a $100 fine. You learn a card game.`; }
+export function jail(S, t, extra = 0) { S.heat = 0; S.record = true; fx(S, me(S), { stress: 20, money: -100 }); const n = 2 + extra; skipDays(S, n, 'in jail'); story(S, `Spent ${n} days in jail`); return `${t} ${n} days and a $100 fine. You learn a card game.`; }
 function leave(S, q, t) { split(S, me(S), q); remember(S, q, me(S), 'how it ended', -28, -28); if (S.roommateId === q.id) later(S, 1, 'roommateLeaves', q.id); return t; }
 
-Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS);
+Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS, TEMPTATIONS, CHAPTER_EVENTS, VARIANT_EXTRAS);
+for (const [id, alts] of Object.entries(VARIANTS)) EVENTS[id].alts = alts;
+for (const id of ['tempted', 'gymPills', 'schoolCheat', 'till', 'package']) EVENTS[id].tempt = 1;

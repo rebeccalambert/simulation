@@ -1,6 +1,7 @@
 // Going out, meeting people, and moving house.
 import { ACTIONS, HOMES, JOBS, VENUES } from './data.js';
 import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, later, others, partner, wantsRomance, makeNpc, startAct, moveHome, weighted, book } from './sim.js';
+import { is, price, focusOff } from './twists.js';
 import { lives, sendAway, spouse, kidsHome, fillRoom, setRent, isKin } from './family.js';
 
 export const venue = S => (S.at ? VENUES[S.at] : null);
@@ -15,7 +16,7 @@ export function outStart(S, id, shift) {
 }
 export function placeBlocked(S, id, sick) {
   const p = me(S), a = ACTIONS[VENUES[id].go], j = p.job && !sick && JOBS[p.job.id];
-  return p.money < (a.cost || 0) ? `You need $${a.cost}` : outStart(S, id, j ? [j.start, j.end] : null) == null ? 'Doesn\'t fit around work today' : null;
+  return focusOff(S, 'out') || (p.money < price(S, VENUES[id].go) ? `You need $${a.cost}` : null) || (outStart(S, id, j ? [j.start, j.end] : null) == null ? 'Doesn\'t fit around work today' : null);
 }
 
 // ---------- who's there ----------
@@ -35,6 +36,8 @@ export function enterVenue(S, id) {
   let n = 0; for (const q of others(S)) if (n < 3 && free(q) && seen(S, q) && chance(S, drawn(q, id) ? .42 : .13)) { arrive(S, q, true); n++; }
   const pool = regulars(S, id).slice(); for (let i = int(S, 2, 3); i > 0 && pool.length; i--) { const q = P(S, pool.splice(int(S, 0, pool.length - 1), 1)[0]); if (free(q)) arrive(S, q, true); }
   const known = present(S).filter(q => seen(S, q)); log(S, `${venue(S).name}. ${known.length ? `${known.map(q => q.name).join(' and ')} ${known.length > 1 ? 'are' : 'is'} here.` : 'Nobody you know.'}`);
+  if (is(S, 'bug')) { fx(S, p, { health: -12 }); log(S, 'Somebody coughs directly into your evening.', 'bad'); }
+  if (is(S, 'drinks') && id === 'bar' && !S.twist.done) { S.twist.done = true; fx(S, p, { perf: 8, social: 12 }); log(S, 'Everyone from work is here. Your boss has a tie round their head. It\'s noted that you came.', 'good'); }
 }
 export function leaveVenue(S) { for (const q of present(S)) sendAway(q); S.at = null; }
 export function venueMinute(S) {
