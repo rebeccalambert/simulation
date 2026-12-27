@@ -90,3 +90,11 @@ test('a new person starts clean, and old saves open', () => {
   const S = fresh(4), p = G.me(S), w = wed(S), k = F.makeChild(S, { a: p, b: w, pro: 'she', name: 'Kit', years: 17, livesWith: p.id }); F.settle(S, k); S.day += 2; F.grow(S, k); S.drunk = 80; S.hung = 2; S.vice.up = 3; S.vice.barred = 99; S.phase = 'morning'; const T = structuredClone(S); assert.ok(F.switchTo(S, k.id)); G.die(T, 'x', 'y'); assert.ok(F.continueAs(T, w.id)); for (const X of [S, T]) { assert.equal(X.drunk, 0); assert.equal(X.hung, 0); assert.deepEqual(X.vice, V.freshVice()); }
   const old = fresh(7); for (const x of ['drunk', 'peak', 'hung', 'vice']) delete old[x]; G.upgrade(old); assert.deepEqual(old.vice, V.freshVice()); assert.equal(old.drunk, 0); for (let i = 0; i < 3000 && !old.dead; i++) { if (old.outcome) G.dismiss(old); else if (old.event) G.resolve(old, G.viewEvent(old).choices.find(c => !c.off).i); else if (old.phase === 'night') G.nextDay(old); else if (old.phase === 'morning') G.setPlan(old, { focus: 'rest' }); else G.step(old); }
 });
+test('the first time drink nearly kills you, it only warns you', () => {
+  let died = 0;
+  for (let seed = 1; seed < 60; seed++) for (const first of [true, false]) {
+    const S = fresh(seed), p = G.me(S); p.habit = 90; p.health = 12; if (!first) S.chain.od = 5; S.pending = []; G.trigger(S, 'overdose'); G.pump(S); assert.equal(S.event.id, 'overdose'); G.resolve(S, 0);
+    if (first) { assert.ok(!S.dead); assert.ok(p.health > 0); p.habit = 65; assert.ok(G.brewing(S).some(b => /doctor/i.test(JSON.stringify(b)))); } else died += !!S.dead;
+  }
+  assert.ok(died > 5, `the second time is real: ${died}`);
+});

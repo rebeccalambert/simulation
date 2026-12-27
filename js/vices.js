@@ -181,6 +181,7 @@ export function deedDone(S, a) { // what actually happened. Crimes use the odds 
 export function viceBrewing(S, add) {
   const l = level(S), v = S.vice; if (!v) return;
   if (l > 1) add(l > 2 ? 'You\'re wasted' : 'You\'re drunk', l > 2 ? 'Another drink could put you in the hospital. Water, food, bed.' : 'You\'re worse at everything, and you don\'t know it. Food and sleep help.', l > 2);
+  if (S.chain.od && me(S).habit > 40) add('The doctor was clear', 'You nearly drank yourself to death. If you get that bad again, you might not wake up.', me(S).habit > 60);
   if (S.hung) add(S.hung > 1 ? 'A terrible hangover' : 'Hungover', 'Today is harder than it should be. It\'s gone by tomorrow.');
   if (mixing(S)) add('You took something to calm down', 'Don\'t drink today. The two together can stop your breathing.', true);
   if (S.sched.some(e => e.id === 'calmCrash')) add('The quiet won\'t last', 'What you turned down comes back louder.');
