@@ -1,5 +1,6 @@
 // The most common trouble, told other ways, with other ways out. Same moment, same people, different day.
 // Each entry replaces title, text, because and choices. Which version you get goes round in turn.
+import { climb } from './career.js';
 import { JOBS, PRONOUNS } from './data.js';
 import { me, P, others, rel, has, chance, int, pick, clamp, fx, story, remember, later, trigger, loseJob, partner, jobTitle, wage, wantsRomance, gain } from './sim.js';
 import { jail } from './events.js';
@@ -10,7 +11,7 @@ const poor = n => S => (me(S).money < n ? `You have $${me(S).money}` : null);
 const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0), .03, .96));
 const known = S => others(S).filter(q => rel(S, me(S), q).known), coworker = S => known(S).find(q => q.role === 'Works with you') || null;
 const CARD = 'What you can\'t cover goes on your card';
-const promote = (S, perf) => { const j = me(S).job; j.level++; S.promos = (S.promos || 0) + 1; j.perf = perf; story(S, `Promoted: ${jobTitle(j)}`); return wage(j); };
+const promote = (S, perf) => climb(S, perf);
 
 export const VARIANTS = {
   loanAsk: [

@@ -3,6 +3,7 @@
 import { JOBS, PRONOUNS } from './data.js';
 import { me, P, others, rel, has, chance, int, pick, clamp, fx, story, remember, later, loseJob, partner, age, jobTitle, wage, skipDays, die, walkOut, shiftLeft } from './sim.js';
 import { spouse, kidsHome, childrenOf, isKin } from './family.js';
+import { climb, gap, gapText, owner } from './career.js';
 
 const pr = p => PRONOUNS[p.pro] || PRONOUNS.they, f = (S, o) => fx(S, me(S), o), A = S => age(S, me(S));
 const aff = (S, q) => rel(S, q, me(S)).aff, both = (S, q, n) => { rel(S, q, me(S)).aff += n; rel(S, me(S), q).aff += n; };
@@ -11,7 +12,7 @@ const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[
 const CARD = 'What you can\'t cover goes on your card';
 const pal = (S, t = () => true) => { const c = others(S).filter(q => rel(S, me(S), q).known && q.id !== me(S).partner && !isKin(q, me(S)) && t(q)); return c.length ? pick(S, c) : null; };
 const mate = (S, t = () => true) => pal(S, q => q.role === 'Works with you' && t(q)) || pal(S, t);
-const place = S => JOBS[me(S).job.id].at, job = S => !!me(S).job;
+const place = S => JOBS[me(S).job.id].at, job = S => !!me(S).job && !owner(S);
 const DECADE = {
   2: ['Your twenties', S => `Nobody's in charge anymore. You keep looking round for them. ${me(S).money < 200 ? 'You have a pan, a towel and a plan.' : 'You have some money, which feels like a clerical error.'}`],
   3: ['Your thirties', S => { const w = spouse(S), k = kidsHome(S).length; return `${k ? 'There\'s a small shoe in your bag. You don\'t know when it got there.' : w ? `You and ${w.name} own a colander. It took a whole afternoon to choose.` : 'Everyone you know is getting married, or getting a dog. You\'ve been to nine weddings and met six dogs.'} ${job(S) ? 'At work, somebody younger than you called you "a veteran."' : 'People have started asking what you do.'}`; }],
@@ -58,8 +59,8 @@ const TABLE = {
     { label: 'Ask for what you\'re worth', hint: 'Charm', run: S => { if (check(S, .28, 'charm')) { f(S, { money: 180, perf: 4, stress: -8 }); return 'They find $180 of "adjustment" in about nine minutes. It was there the whole time. That\'s the bit you can\'t get over.'; } f(S, { perf: -6, stress: 11 }); return '"It\'s a difficult year," they say, under a new chandelier.'; } },
     { label: 'Do exactly what you\'re paid for', run: S => { f(S, { perf: -10, stress: -16, energy: 12 }); return 'You stop at five. You stop in the middle of a word. It\'s the best sleep you\'ve had since you were thirty.'; } },
     { label: 'Put it back on the printer', run: S => { f(S, { stress: 9 }); return 'Face up. By lunch the whole floor\'s very quiet, and typing.'; } }] },
-  headhunter: { ages: [28, 52], w: S => (job(S) && me(S).job.level < 3 && me(S).job.perf > 48 ? 6 : 0), cd: 18, title: 'A message from a recruiter', text: S => `"Are you happy?" It's just a template, but you've been thinking about it for an hour. There's a rival outfit. It's your job, a level up. They've been through four people this year.`, because: () => 'You\'re good at it, and it shows from the outside.', choices: [
-    { label: 'Take it', hint: 'Better pay. You start on thin ice', run: S => { const j = me(S).job; j.level++; S.promos = (S.promos || 0) + 1; j.perf = 34; j.days = 0; j.warned = true; story(S, `Poached: ${jobTitle(j)}`); f(S, { stress: 15 }); return `$${wage(j)} a shift. Your desk is still warm. In the drawer there's a note that says "ask about March."`; } },
+  headhunter: { ages: [28, 52], w: S => (job(S) && !me(S).job.path && !me(S).job.bluff && me(S).job.level < 3 && me(S).job.perf > 48 ? 6 : 0), cd: 18, title: 'A message from a recruiter', text: S => `"Are you happy?" It's just a template, but you've been thinking about it for an hour. There's a rival outfit. It's your job, a level up. They've been through four people this year.`, because: () => 'You\'re good at it, and it shows from the outside.', choices: [
+    { label: 'Take it', hint: S => { const g = gap(S, me(S).job.level + 1); return g.length ? `Better pay, and you'd be bluffing: they think you have ${gapText(g)}` : 'Better pay. You start on thin ice'; }, run: S => { const j = me(S).job; climb(S, 34, 'Poached'); j.warned = true; f(S, { stress: 15 }); return `$${wage(j)} a shift. Your desk is still warm. In the drawer there's a note that says "ask about March."`; } },
     { label: 'Use it to scare your boss', hint: 'Charm', run: S => { if (check(S, .3, 'charm')) { f(S, { money: 140, perf: 6, stress: 4 }); return 'There\'s a $140 "retention bonus" and a cake with your name on. It\'s spelled right and everything.'; } f(S, { perf: -14, stress: 10 }); return '"We\'ll be sorry to lose you," says your boss, getting up to shake your hand. You have to un-leave, which takes all day.'; } },
     { label: '"I\'m fine where I am"', run: S => { f(S, { stress: -3 }); return 'You type it, and look at it, and find it\'s nearly true.'; } }] },
   datenight: { ages: [30, 62], who: S => partner(S), w: (S, q) => 6 + (rel(S, me(S), q).aff < 40 ? 3 : 0), cd: 11, title: 'A table for two', text: (S, q) => `A real restaurant. Candles. You and ${q.name} have ordered. That took six minutes. You've discussed the bread. There are two hours left.`, because: (S, q) => `You and ${q.name} know everything about each other, or think so.`, choices: [

@@ -6,6 +6,9 @@ import { FAMILY_EVENTS } from './family-events.js';
 import { TEMPTATIONS } from './temptations.js';
 import { CHAPTER_EVENTS } from './chapter-events.js';
 import { VARIANTS, VARIANT_EXTRAS } from './variants.js';
+import { CAREER_EVENTS } from './career-events.js';
+import { PARTNER_EVENTS } from './partner-events.js';
+import { climb } from './career.js';
 import { maybeConceive, spouse, kidsHome, childrenOf, fillRoom } from './family.js';
 import {
   me, P, others, rel, has, chance, int, pick, clamp, fx, log, story, remember, later, trigger, loseJob, setPartner, split, skipDays,
@@ -125,7 +128,7 @@ export const EVENTS = {
     ] },
   promotion: { cd: 0, ok: S => !!me(S).job, title: 'They want you to do more', text: S => `A promotion at ${JOBS[me(S).job.id].at}. More money. Also more of this.`, because: () => 'You\'ve been good at it. This is what happens.',
     choices: [
-      { label: 'Take it', run: S => { const j = me(S).job; j.level++; S.promos = (S.promos || 0) + 1; j.perf = 58; f(S, { stress: 12 }); story(S, `Promoted: ${jobTitle(j)}`); const c = coworker(S); if (c && chance(S, .55)) { remember(S, c, me(S), 'you taking that promotion', -14, -6); return `$${wage(j)} a shift now. ${c.name} was up for it too. ${c.name} says congratulations with ${pr(c).p} whole face except the eyes.`; } return `$${wage(j)} a shift now. You get a lanyard.`; } },
+      { label: 'Take it', run: S => { const j = me(S).job; climb(S, 58); f(S, { stress: 12 }); const c = coworker(S); if (c && chance(S, .55)) { remember(S, c, me(S), 'you taking that promotion', -14, -6); return `$${wage(j)} a shift now. ${c.name} was up for it too. ${c.name} says congratulations with ${pr(c).p} whole face except the eyes.`; } return `$${wage(j)} a shift now. You get a lanyard.`; } },
       { label: 'Turn it down', run: S => { me(S).job.days = -12; f(S, { stress: has(me(S), 'ambitious') ? 14 : -8, perf: -8 }); return 'You say you like where you are. Everyone looks at you like you\'ve joined a cult.'; } },
     ] },
   mistake: { w: S => (atWork(S) ? (tired(S) ? 12 : me(S).stress > 65 ? 8 : 1.5) : 0), cd: 9, title: 'That was the wrong button', text: 'Something expensive is making a noise. In about ninety seconds, someone\'s going to ask who did it.', because: S => tired(S) ? 'You\'re running on no sleep.' : me(S).stress > 65 ? 'Your head is anywhere but here.' : 'Just one of those days.',
@@ -334,6 +337,6 @@ function beat(S, t) {
 export function jail(S, t, extra = 0) { S.heat = 0; S.record = true; fx(S, me(S), { stress: 20, money: -100 }); const n = 2 + extra; skipDays(S, n, 'in jail'); story(S, `Spent ${n} days in jail`); return `${t} ${n} days and a $100 fine. You learn a card game.`; }
 function leave(S, q, t) { split(S, me(S), q); remember(S, q, me(S), 'how it ended', -28, -28); if (S.roommateId === q.id) later(S, 1, 'roommateLeaves', q.id); return t; }
 
-Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS, TEMPTATIONS, CHAPTER_EVENTS, VARIANT_EXTRAS);
+Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS, TEMPTATIONS, CHAPTER_EVENTS, VARIANT_EXTRAS, CAREER_EVENTS, PARTNER_EVENTS);
 for (const [id, alts] of Object.entries(VARIANTS)) EVENTS[id].alts = alts;
 for (const id of ['tempted', 'gymPills', 'schoolCheat', 'till', 'package']) EVENTS[id].tempt = 1;

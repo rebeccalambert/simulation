@@ -1,13 +1,15 @@
 // One big thing to want. Progress is measured, never bought.
 import { GOALS, SKILLS } from './data.js';
+import { nextStep } from './career.js';
 import { me, rel, age, clamp, fx, log, story, trigger, folk, spouse, childrenOf } from './sim.js';
 
 export function progress(S, id = S.goal?.id) { // 0..1 plus a plain sentence
   const p = me(S), w = spouse(S), money = p.money - S.debt - S.shark, [best, next] = SKILLS.slice().sort((a, b) => p.skills[b] - p.skills[a]), named = k => k[0].toUpperCase() + k.slice(1);
   const friends = folk(S).filter(q => rel(S, q, p).known && rel(S, q, p).aff >= 45).length, ch = childrenOf(S), raised = ch.filter(k => k.grown && rel(S, k, p).aff >= 20), eldest = Math.max(0, ...ch.filter(k => !k.grown).map(k => age(S, k)));
+  const need = id === 'top' && (S.promos || 0) < 2 ? nextStep(S) : null;
   const r = {
     rich: () => [money / 3000, `$${Math.max(0, money).toLocaleString('en-US')} of $3,000, after debts`],
-    top: () => [(S.promos || 0) / 2 + (p.job && (S.promos || 0) < 2 ? p.job.perf / 250 : 0), `${S.promos || 0} of 2 promotions${p.job ? '' : ', and no job'}`],
+    top: () => [(S.promos || 0) / 2 + (p.job && (S.promos || 0) < 2 ? p.job.perf / 250 : 0), `${Math.min(2, S.promos || 0)} of 2 promotions${!p.job ? ', and no job' : need?.list.some(x => !x.ok) ? `. Next: ${need.title}, which needs ${need.list.map(x => `${x.k} ${x.n}`).join(' and ')}` : ''}`],
     master: () => [(Math.min(90, p.skills[best]) + Math.min(90, p.skills[next])) / 180, `${named(best)} is ${Math.floor(p.skills[best])} of 90, ${named(next).toLowerCase()} is ${Math.floor(p.skills[next])} of 90`],
     loved: () => [friends / 6, `${friends} of 6 people really like you`],
     love: () => [(S.loveDays || 0) / 40, w ? `${Math.floor((S.loveDays || 0) / 2)} of 20 good years married` : 'You\'re not married'],

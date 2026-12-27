@@ -33,6 +33,7 @@ export const JOBS = {
   nurse:     { name: 'Nurse',             at: 'St. Jude\'s',       start: 480,  end: 1080, pay: 188, req: { smarts: 48 }, edu: 2, uses: 'smarts' },
   dev:       { name: 'Junior developer',  at: 'Synergex',          start: 540,  end: 1020, pay: 200, req: { smarts: 60 }, edu: 2, uses: 'smarts' },
   contractor:{ name: 'Contractor',        at: 'Your own van',      start: 480,  end: 1020, pay: 205, req: { handiness: 62 }, uses: 'handiness' },
+  own:       { name: 'Owner',             at: 'your own place',    start: 540,  end: 1020, pay: 150, req: {}, uses: 'charm', own: true }, // not hired for: see career.js
 };
 export const EDU = ['High school', 'Certificate', 'Degree'];
 export const EDU_CREDITS = [5, 13]; // total classes needed for each level above high school

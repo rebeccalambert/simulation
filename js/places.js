@@ -2,6 +2,7 @@
 import { ACTIONS, HOMES, JOBS, VENUES } from './data.js';
 import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, later, others, partner, wantsRomance, makeNpc, startAct, moveHome, weighted, book } from './sim.js';
 import { is, price, focusOff } from './twists.js';
+import { hours } from './career.js';
 import { lives, sendAway, spouse, kidsHome, fillRoom, setRent, isKin } from './family.js';
 
 export const venue = S => (S.at ? VENUES[S.at] : null);
@@ -15,7 +16,7 @@ export function outStart(S, id, shift) {
   return t >= v.open - 20 && t <= v.close - 60 ? t : null;
 }
 export function placeBlocked(S, id, sick) {
-  const p = me(S), a = ACTIONS[VENUES[id].go], j = p.job && !sick && JOBS[p.job.id];
+  const p = me(S), a = ACTIONS[VENUES[id].go], j = p.job && !sick && hours(p.job);
   return focusOff(S, 'out') || (p.money < price(S, VENUES[id].go) ? `You need $${a.cost}` : null) || (outStart(S, id, j ? [j.start, j.end] : null) == null ? 'Doesn\'t fit around work today' : null);
 }
 
