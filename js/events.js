@@ -8,6 +8,7 @@ import { CHAPTER_EVENTS } from './chapter-events.js';
 import { VARIANTS, VARIANT_EXTRAS } from './variants.js';
 import { CAREER_EVENTS } from './career-events.js';
 import { PARTNER_EVENTS } from './partner-events.js';
+import { STORY_EVENTS } from './story-events.js';
 import { climb } from './career.js';
 import { maybeConceive, spouse, kidsHome, childrenOf, fillRoom } from './family.js';
 import {
@@ -337,6 +338,6 @@ function beat(S, t) {
 export function jail(S, t, extra = 0) { S.heat = 0; S.record = true; fx(S, me(S), { stress: 20, money: -100 }); const n = 2 + extra; skipDays(S, n, 'in jail'); story(S, `Spent ${n} days in jail`); return `${t} ${n} days and a $100 fine. You learn a card game.`; }
 function leave(S, q, t) { split(S, me(S), q); remember(S, q, me(S), 'how it ended', -28, -28); if (S.roommateId === q.id) later(S, 1, 'roommateLeaves', q.id); return t; }
 
-Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS, TEMPTATIONS, CHAPTER_EVENTS, VARIANT_EXTRAS, CAREER_EVENTS, PARTNER_EVENTS);
+Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS, TEMPTATIONS, CHAPTER_EVENTS, VARIANT_EXTRAS, CAREER_EVENTS, PARTNER_EVENTS, STORY_EVENTS);
 for (const [id, alts] of Object.entries(VARIANTS)) EVENTS[id].alts = alts;
 for (const id of ['tempted', 'gymPills', 'schoolCheat', 'till', 'package']) EVENTS[id].tempt = 1;

@@ -8,6 +8,8 @@ import { newTwist, twistNight, focusOff, actOff, note, is, price, drain, effect,
 import { decade } from './chapter-events.js';
 import { NOT_OWNER, owner, hours, workplace, promoCheck, bluffShift, ownShift, careerNight, careerBrewing, mood } from './career.js';
 import { partnerNight, partnerBrewing } from './partner.js';
+import { arcNight, arcMinute, arcBrewing } from './storylines.js';
+export { arcLines } from './storylines.js';
 export { hours, workplace, owner, nextStep, needsNow, takings, bizWorth, closing, crewLine, careerReason, changeCareer, OPEN, TITLES } from './career.js';
 export { mind, guest } from './partner.js';
 export { twist } from './twists.js';
@@ -178,7 +180,7 @@ export function newGame({ name, look, traits, into = ['she', 'he', 'they'], body
     v: SAVE_VERSION, rng: seed | 0, nextId: 1, day: 1, minute: DAY_START, phase: 'morning', playerId: null, people: {}, rels: {},
     home: 'apartment', rent: HOMES.apartment.rent, rentDay: 1 + RENT_EVERY, strikes: 0, debt: 0, shark: 0, sharkDay: 0, broken: null,
     suspicion: 0, affair: null, heat: 0, chain: {}, sched: [], pending: [], cd: {}, event: null, outcome: null, visits: {},
-    blocks: [], wants: [], troubleAt: [], log: [], story: [], report: null, snap: null, dead: null, skip: null, drank: false, engaged: null, weddingDay: 0, neglect: 0, gen: 1, line: [], from: 18, goal: null, goalsDone: [], loveDays: 0, legacy: null, at: null, arrived: 0, regulars: {}, roommateId: null, motherAlive: true, pops: [],
+    blocks: [], wants: [], troubleAt: [], log: [], story: [], report: null, snap: null, dead: null, skip: null, drank: false, engaged: null, weddingDay: 0, neglect: 0, gen: 1, line: [], from: 18, goal: null, goalsDone: [], loveDays: 0, legacy: null, at: null, arrived: 0, regulars: {}, roommateId: null, motherAlive: true, pops: [], arcs: {}, arcsDone: [], arcAt: 0,
   };
   const p = makePerson(S, { name, look, traits: [...traits], pro, into, body, age0: 18, money: 150, role: 'you' });
   S.salt = Math.abs(seed | 0) % 60; S.playerId = p.id; p.hidden = hiddenTrait(S, traits); p.where = 'home'; p.pos = { f: 0, x: 80 };
@@ -613,6 +615,7 @@ export function step(S) {
   for (const q of Object.values(S.people)) { if (!q.alive || (q.where === 'away' && !q.busyWith)) continue; tick(S, q); if (S.phase !== 'day') return; }
   venueMinute(S);
   if (S.troubleAt.length && S.minute >= S.troubleAt[0]) { S.troubleAt.shift(); rollTrouble(S); }
+  arcMinute(S);
   if (p.stress >= 98 && !(S.cd.snap > S.day)) { trigger(S, 'snap'); }
   if (p.health <= 0) return die(S, 'Your body gave out', 'You ran it into the ground, and the ground won.');
   if (S.minute >= DAY_LIMIT) { log(S, 'Passed out in your clothes at 1 am.', 'bad'); fx(S, p, { stress: 6 }); return endDay(S); }
@@ -635,7 +638,7 @@ function nightly(S) {
   if (!S.drank) { if (p.habit > 50) { fx(S, p, { stress: 9 }); log(S, 'You didn\'t drink today. Your hands noticed.'); } p.habit = clamp(p.habit - 1.6); }
   if (S.suspicion > 0) S.suspicion = clamp(S.suspicion - 2); S.heat = clamp(S.heat - 2);
   if (S.affair && partner(S)) S.suspicion = clamp(S.suspicion + (has(partner(S), 'jealous') ? 11 : 6) * (p.spouse ? 1.6 : 1));
-  familyNight(S); partnerNight(S); careerNight(S); goalNight(S); twistNight(S);
+  familyNight(S); partnerNight(S); careerNight(S); arcNight(S); goalNight(S); twistNight(S);
   if (S.lean) fx(S, p, { stress: S.lean === 'safe' ? 1.5 : -1.5 });
   if (S.chain.pills && S.day - (S.chain.pillsDay || 0) >= 5) { S.chain.pills--; S.chain.pillsDay = S.day; }
   if (S.home === 'loft') fx(S, p, { stress: -5, fun: 6 }); else if (S.home === 'house') fx(S, p, { stress: -2 });
@@ -693,7 +696,7 @@ export function brewing(S) {
   if (S.strikes) add('One strike from eviction', 'Miss rent again and you\'re out.', true);
   if (S.shark) add('Payday loan', `$${S.shark} due ${S.sharkDay <= S.day + 1 ? 'tomorrow' : `in ${S.sharkDay - S.day} days`}. They know where you live.`, S.sharkDay <= S.day + 1);
   if (S.debt > 350) add('Credit card debt', `$${S.debt} and growing. Collectors call at $900.`, S.debt > 700);
-  careerBrewing(S, add); partnerBrewing(S, add);
+  careerBrewing(S, add); partnerBrewing(S, add); arcBrewing(S, add);
   if (p.job && !owner(S) && p.job.perf < 32) add('Your boss is watching you', 'Bad shifts come from low energy and high stress.', p.job.perf < 20);
   if (p.stress > 68) add('Close to snapping', 'At 100 stress, you stop being in charge.', p.stress > 85);
   if (p.habit > 32) add(p.habit > 60 ? 'Drinking too much' : 'Drinking more than you say', 'The door has a support group behind it.', p.habit > 60);
@@ -733,5 +736,5 @@ export function upgrade(S) {
   for (const k of Object.values(S.people)) if (k.born != null && k.school == null) k.school = clamp((Math.min(18, age(S, k)) - 5) * 2.4); S.ledger ??= []; S.mark ??= worth(S);
   for (const p of Object.values(S.people)) if (p.spouse && S.people[p.spouse]) noteStep(S, p, S.people[p.spouse]);
   S.goal ??= null; S.goalsDone ??= []; S.loveDays ??= 0; S.at ??= null; S.regulars ??= {}; S.gen ??= 1; S.line ??= []; S.from ??= 18; S.neglect ??= 0; S.engaged ??= null; S.weddingDay ??= 0;
-  S.guest ??= null; S.seen ??= {}; S.twist ??= null; S.pastTwists ??= []; S.lean ??= null; S.chapter ??= decade(S); S.salt ??= Math.abs(S.rng | 0) % 60; return S;
+  S.arcs ??= {}; S.arcsDone ??= []; S.arcAt ??= S.day; S.guest ??= null; S.seen ??= {}; S.twist ??= null; S.pastTwists ??= []; S.lean ??= null; S.chapter ??= decade(S); S.salt ??= Math.abs(S.rng | 0) % 60; return S;
 }
