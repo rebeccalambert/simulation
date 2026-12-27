@@ -14,6 +14,7 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies: what's in the
 | `js/events.js` | All the trouble: when it can happen, why, and what each choice does |
 | `js/variants.js` | The most common trouble, told other ways |
 | `js/temptations.js` | Bad ideas that turn up when you're weak enough to like them |
+| `js/vices.js`, `js/vice-events.js` | Bad ideas you go looking for: getting drunk, pills, crime, and what follows |
 | `js/chapter-events.js` | Life by decade, and the chapter markers |
 | `js/twists.js` | Mornings when the day itself is different |
 | `js/places.js`, `js/place-events.js` | Going out to the gym, school and bar, meeting people, and moving house |

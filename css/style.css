@@ -26,6 +26,8 @@ h1, h2, h3, p { margin: 0; }
 .now { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 30px; }
 .now b { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
 .now button { color: #ffd23f; font-weight: 700; padding: 5px 8px; min-height: 30px; }
+.tag { font-size: 12px; font-weight: 800; border-radius: 9px; padding: 3px 8px; background: #4a4470; color: #fff; } .tag.l1 { background: #ffd23f; color: #1d1a33; } .tag.l2 { background: #ff9a3c; color: #1d1a33; } .tag.l3 { background: #ff5a3c; color: #1d1a33; }
+.opt.bad { background: #fbe3dc; } .hurts { color: #b32a15; } .deal { display: grid; gap: 8px; background: var(--soft); border-radius: 16px; padding: 12px 14px; } .deal b { display: block; font-size: 14px; color: var(--mute); font-weight: 600; }
 .bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; }
 .bar { font-size: 13px; font-weight: 600; display: grid; gap: 3px; color: #ddd6f3; }
 .bar i { display: block; height: 8px; border-radius: 5px; background: #3d3663; overflow: hidden; }

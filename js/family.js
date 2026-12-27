@@ -4,6 +4,7 @@ import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, remembe
 import { share, guest, sendGuest, forgetPlans } from './partner.js';
 import { settleBiz } from './career.js';
 import { leaveArcs, freshArcs } from './storylines.js';
+import { freshVice } from './vices.js';
 
 export const ADULT = 18;
 export const folk = S => Object.values(S.people).filter(p => p.alive && p.id !== S.playerId);
@@ -81,6 +82,7 @@ export function couldConceive(S, a, b) {
   return c && !c.preg && age(S, c) < 46 ? c : null;
 }
 export function maybeConceive(S, q, odds) {
+  if (S.drunk >= 18) return false; // not like that
   const p = me(S), c = couldConceive(S, p, q); if (!c || !chance(S, odds * (age(S, c) > 37 ? .5 : 1) / (1 + (odds > .4 ? 0 : kids(S).length * 1.4)))) return false;
   const d = c === p ? q : p; c.preg = { by: d.id, due: S.day + 4 };
   // if you've been with two people lately, you can't be sure
@@ -167,7 +169,7 @@ export function switchTo(S, id) {
   S.from = age(S, h); story(S, `Left ${old.name}'s place, and started your own life`); for (const t of loose) story(S, t); S.day++; setRent(S); beginDay(S, true);
   S.pending.unshift({ id: 'ownLife', who: old.id, data: { raise: Math.round(h.raise ?? 55), trait: h.hidden, edu: h.edu, money: h.money, love: love?.name || null } }); pump(S); return true;
 }
-const clean = S => ({ ...freshArcs(S), suspicion: 0, heat: 0, strikes: 0, record: false, chain: {}, broken: null, neglect: 0, engaged: null, drank: false, buried: false, story: [], log: [], rentDay: S.day + 5, gen: (S.gen || 1) + 1, focus: null, goal: null, goalsDone: [], loveDays: 0, promos: 0, at: null, regulars: {}, adopting: false, chapter: null, lean: null, twist: null, pastTwists: [], seen: Object.fromEntries(Object.entries(S.seen || {}).map(([k, n]) => [k, n >> 1])) });
+const clean = S => ({ ...freshArcs(S), drunk: 0, peak: 0, hung: 0, vice: freshVice(), suspicion: 0, heat: 0, strikes: 0, record: false, chain: {}, broken: null, neglect: 0, engaged: null, drank: false, buried: false, story: [], log: [], rentDay: S.day + 5, gen: (S.gen || 1) + 1, focus: null, goal: null, goalsDone: [], loveDays: 0, promos: 0, at: null, regulars: {}, adopting: false, chapter: null, lean: null, twist: null, pastTwists: [], seen: Object.fromEntries(Object.entries(S.seen || {}).map(([k, n]) => [k, n >> 1])) });
 function wake(S, h) {
   h.alive = true; h.where = 'home'; h.act = null; h.queue = []; h.livesWith = null; h.needs = { hunger: 75, energy: 90, fun: 45, social: 50 }; h.health = Math.max(60, h.health); h.stress = 40; h.revealed = h.born != null; if (!h.hidden) h.hidden = hiddenTrait(S, h.traits); if (!h.job) h.job = { id: 'dish', perf: 50, level: 0, days: 0 };
   h.credits ??= 0; h.edu ??= 0; forgetPlans(h); h.retired = false;

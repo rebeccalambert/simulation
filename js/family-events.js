@@ -8,7 +8,7 @@ const Cap = s => s[0].toUpperCase() + s.slice(1);
 const aff = (S, q) => rel(S, q, me(S)).aff, trust = (S, q) => rel(S, q, me(S)).trust;
 const f = (S, o) => fx(S, me(S), o);
 const poor = n => S => (me(S).money < n ? `You have $${me(S).money}` : null);
-const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0), .03, .96));
+const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0) - (S.drunk > 41 ? .15 : 0), .03, .96));
 const home = (S, lo, hi) => { const c = kidsHome(S).filter(k => age(S, k) >= lo && age(S, k) <= hi); return c.length ? pick(S, c) : null; };
 const wantsIt = (S, q) => clamp(.4 + aff(S, q) / 140 + (has(q, 'loyal') ? .15 : 0) + (has(q, 'romantic') ? .15 : 0) - (has(q, 'reckless') ? .15 : 0) - (age(S, q) < 22 ? .1 : 0), .08, .95);
 const nextRoll = (S, d, id, who, data) => later(S, d, id, who, data);

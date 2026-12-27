@@ -6,11 +6,12 @@ import { JOBS, PRONOUNS } from './data.js';
 import { me, P, others, rel, has, chance, int, pick, clamp, fx, story, remember, later, trigger, loseJob, partner, age, wantsRomance, jobTitle, skipDays, die, walkOut, onShift } from './sim.js';
 import { jail } from './events.js';
 import { maybeConceive, spouse } from './family.js';
+import { sip } from './vices.js';
 
 const pr = p => PRONOUNS[p.pro] || PRONOUNS.they, f = (S, o) => fx(S, me(S), o), A = S => age(S, me(S));
 const aff = (S, q) => rel(S, q, me(S)).aff;
 const poor = n => S => (me(S).money < n ? `You have $${me(S).money}` : null);
-const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0), .03, .96));
+const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0) - (S.drunk > 41 ? .15 : 0), .03, .96));
 const CARD = 'What you can\'t cover goes on your card', owes = S => S.debt + S.shark;
 const stake = S => Math.max(20, Math.min(400, Math.round(me(S).money * .7)));
 
@@ -59,8 +60,8 @@ export const TEMPTATIONS = {
     { label: 'Send it back', run: S => { f(S, { money: 85, energy: -10, stress: 4 }); return 'You get $85 back. The other $35 is called "restocking," and is a kind of tuition.'; } },
     { label: 'Keep it', run: S => { f(S, { fun: 16, stress: -4 }); const q = partner(S); if (q) rel(S, q, me(S)).aff -= 5; return `It lives in the hallway. ${q ? `${q.name} walks around it, sighing.` : 'You walk around it. You use it twice.'}`; } }] },
   openBottle: { tempt: 1, home: 1, w: S => (S.minute > 1080 && !S.drank && (me(S).habit > 18 || me(S).stress > 62) ? 7 : 0), cd: 6, title: 'There\'s a bottle open', text: S => (me(S).habit > 40 ? 'You don\'t remember opening it. It\'s being very quiet about that.' : 'Someone brought it round and left it. It\'s only going to go off. That\'s basically waste.'), because: S => (me(S).stress > 62 ? 'It\'s been one of those weeks.' : 'You\'ve started having one of those weeks quite often.'), choices: [
-    { label: 'Finish it', bad: 1, hint: S => (me(S).habit > 40 ? 'It\'s getting harder not to' : 'Works tonight. Makes the next one easier'), run: S => { S.drank = true; f(S, { stress: -30, fun: 14, habit: 12, energy: -14, health: -4 }); return 'It gets warm, then funny, then late. You ring a hotline to compliment their hold music.'; } },
-    { label: 'One glass', hint: 'One', run: S => { S.drank = true; if (chance(S, .35 + me(S).habit / 160)) { f(S, { stress: -20, habit: 9, energy: -10 }); return 'One glass, in several installments.'; } f(S, { stress: -11, habit: 2 }); return 'One glass. You wash it up straight away, like a person in an advert.'; } },
+    { label: 'Finish it', bad: 1, hint: S => (me(S).habit > 40 ? 'It\'s getting harder not to' : 'Works tonight. Makes the next one easier'), run: S => { sip(S, 55); f(S, { stress: -30, fun: 14, habit: 12, energy: -14, health: -4 }); return 'It gets warm, then funny, then late. You ring a hotline to compliment their hold music.'; } },
+    { label: 'One glass', hint: 'One', run: S => { sip(S, 20); if (chance(S, .35 + me(S).habit / 160)) { sip(S, 26); f(S, { stress: -20, habit: 9, energy: -10 }); return 'One glass, in several installments.'; } f(S, { stress: -11, habit: 2 }); return 'One glass. You wash it up straight away, like a person in an advert.'; } },
     { label: 'Pour it down the sink', run: S => { f(S, { stress: 7, habit: -4 }); return 'It takes a surprisingly long time. You watch all of it go.'; } }] },
   driveHome: { tempt: 1, at: 'bar', w: S => (S.drank ? 14 : 0), cd: 9, title: 'You\'re fine to drive', text: 'Someone\'s left you their keys. It\'s ten minutes. It\'s practically one road. You feel completely fine, which is one of the symptoms.', because: () => 'You\'ve had a few.', choices: [
     { label: 'Get a cab: $25', hint: CARD, run: S => { f(S, { money: -25, stress: -2 }); return 'The driver tells you all about his knees. You arrive home alive, and well informed.'; } },

@@ -5,7 +5,7 @@ import { present } from './places.js';
 import { maybeConceive } from './family.js';
 const pr = p => PRONOUNS[p.pro] || PRONOUNS.they, f = (S, o) => fx(S, me(S), o), aff = (S, q) => rel(S, q, me(S)).aff;
 const poor = n => S => (me(S).money < n ? `You have $${me(S).money}` : null);
-const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0), .03, .96));
+const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0) - (S.drunk > 41 ? .15 : 0), .03, .96));
 const here = (S, t = () => true) => { const c = present(S).filter(q => rel(S, me(S), q).known && t(q)); return c.length ? pick(S, c) : null; };
 const goal = S => GOALS[S.goal?.id]?.want || 'have it all';
 

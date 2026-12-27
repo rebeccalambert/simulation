@@ -8,7 +8,7 @@ import { climb, gap, gapText, owner } from './career.js';
 const pr = p => PRONOUNS[p.pro] || PRONOUNS.they, f = (S, o) => fx(S, me(S), o), A = S => age(S, me(S));
 const aff = (S, q) => rel(S, q, me(S)).aff, both = (S, q, n) => { rel(S, q, me(S)).aff += n; rel(S, me(S), q).aff += n; };
 const poor = n => S => (me(S).money < n ? `You have $${me(S).money}` : null);
-const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0), .03, .96));
+const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0) - (S.drunk > 41 ? .15 : 0), .03, .96));
 const CARD = 'What you can\'t cover goes on your card';
 const pal = (S, t = () => true) => { const c = others(S).filter(q => rel(S, me(S), q).known && q.id !== me(S).partner && !isKin(q, me(S)) && t(q)); return c.length ? pick(S, c) : null; };
 const mate = (S, t = () => true) => pal(S, q => q.role === 'Works with you' && t(q)) || pal(S, t);

@@ -9,6 +9,7 @@ import { VARIANTS, VARIANT_EXTRAS } from './variants.js';
 import { CAREER_EVENTS } from './career-events.js';
 import { PARTNER_EVENTS } from './partner-events.js';
 import { STORY_EVENTS } from './story-events.js';
+import { VICE_EVENTS } from './vice-events.js'; import { sip } from './vices.js';
 import { climb } from './career.js';
 import { maybeConceive, spouse, kidsHome, childrenOf, fillRoom } from './family.js';
 import {
@@ -23,7 +24,7 @@ const aff = (S, q) => rel(S, q, me(S)).aff;
 const trust = (S, q) => rel(S, q, me(S)).trust;
 const atWork = S => !!me(S).job && me(S).act?.id === 'work';
 const poor = n => S => (me(S).money < n ? `You have $${me(S).money}` : null);
-const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0), .03, .96));
+const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0) - (S.drunk > 41 ? .15 : 0), .03, .96));
 const coworker = S => known(S).find(q => q.role === 'Works with you') || null;
 const f = (S, o) => fx(S, me(S), o);
 const tired = S => me(S).needs.energy < 22;
@@ -85,7 +86,7 @@ export const EVENTS = {
   paidBack: { cd: 0, title: (S, q) => `${q.name} pays you back`, text: (S, q, e) => `An envelope. $${e.data.amt}. Exact change, some of it coins.`, because: () => 'You helped when it counted.', choices: [{ label: 'Take it', run: (S, q, e) => { f(S, { money: e.data.amt, stress: -5 }); rel(S, me(S), q).aff += 5; return 'You count it later, when nobody\'s looking. It\'s all there. People can surprise you.'; } }] },
   party: { who: S => roommate(S), w: (S, q) => (S.minute > 1050 ? 6 : 0), title: (S, q) => `${q.name} is having people over`, text: 'You counted fourteen. One of them is in your bed with shoes on. Someone brought a trumpet.', because: () => 'You live with someone.',
     choices: [
-      { label: 'Join in', run: (S, q) => { f(S, { fun: 32, social: 30, energy: -30, habit: 5, stress: -10 }); S.drank = true; remember(S, q, me(S), 'you on the table with the trumpet', 10, 3); if (chance(S, .45)) trigger(S, 'barMeet'); return 'You play the trumpet. You don\'t play the trumpet. Morning will be a problem.'; } },
+      { label: 'Join in', run: (S, q) => { f(S, { fun: 32, social: 30, energy: -30, habit: 5, stress: -10 }); sip(S, 46); remember(S, q, me(S), 'you on the table with the trumpet', 10, 3); if (chance(S, .45)) trigger(S, 'barMeet'); return 'You play the trumpet. You don\'t play the trumpet. Morning will be a problem.'; } },
       { label: 'Shut it down', run: (S, q) => { remember(S, q, me(S), 'you killing the party', -13, -3); f(S, { stress: 5, energy: 4 }); return `Fourteen people say "wow" at slightly different times. ${q.name} doesn't say anything.`; } },
       { label: 'Headphones and rage', run: S => { f(S, { energy: -18, stress: 13 }); return 'You compose nine texts and send none of them.'; } },
     ] },
@@ -234,7 +235,7 @@ export const EVENTS = {
     ] },
   ghosted: { cd: 0, title: (S, q) => `${q.name} is at the bar`, text: 'Buying a round. For everyone. With what you\'d guess is about $100.', because: () => 'You lent money to a friend.', choices: [
     { label: 'Walk over', run: (S, q) => { rel(S, me(S), q).aff -= 15; if (chance(S, .4)) { f(S, { money: 60 }); remember(S, q, me(S), 'you embarrassing them in public', -15, -8); return 'You get $60 and a scene. Everyone\'s looking at you, somehow.'; } f(S, { stress: 14 }); return '"Oh my god, I was JUST about to text you." Nobody in history has been just about to text anyone.'; } },
-    { label: 'Take a free drink', run: (S, q) => { f(S, { fun: 12, habit: 3, stress: 4 }); return 'At these prices you\'ve already paid for it.'; } }] },
+    { label: 'Take a free drink', run: (S, q) => { f(S, { fun: 12, habit: 3, stress: 4 }); sip(S, 18); return 'At these prices you\'ve already paid for it.'; } }] },
   loanDue: { cd: 0, title: (S, q) => `${q.name} hasn't mentioned the $60`, text: (S, q) => `${q.name} has not mentioned it four separate times today.`, because: () => 'You borrowed money.', choices: [
     { label: 'Pay it back', off: poor(60), run: (S, q) => { f(S, { money: -60 }); rel(S, q, me(S)).loan = 0; remember(S, q, me(S), 'you paying them back', 8, 12); return `${q.name} says "oh, I totally forgot!" and puts it straight in ${pr(q).p} pocket.`; } },
     { label: '"Next week, I swear"', run: (S, q) => { remember(S, q, me(S), 'the $60', -13, -15); later(S, 5, 'loanDue', q.id); return `${q.name} does a little thumbs up. It's the saddest one you've ever seen.`; } }] },
@@ -259,7 +260,7 @@ export const EVENTS = {
       { label: 'Rise above it', run: S => { f(S, { stress: 13 }); for (const o of known(S)) rel(S, o, me(S)).aff -= 4; return 'You rise above it. From up there, you can see everyone believing it.'; } },
     ] },
   barMeet: { cd: 0, title: 'Someone sits down next to you', enter: (S, w, e) => { const n = Object.values(S.people).find(q => q.where === 'venue' && q.alive && q.id !== S.playerId && !rel(S, me(S), q).known) || makeNpc(S, 'Met at The Wet Sock'); rel(S, me(S), n).known = rel(S, n, me(S)).known = true; e.who = n.id; }, text: (S, q) => `"Is anyone sitting here?" There are nine empty stools. This is ${q.name}. ${TRAITS[q.traits[0]].blurb}`, because: () => 'You left the house.', choices: [
-    { label: 'Buy a round: $15', off: poor(15), run: (S, q) => { f(S, { money: -15, social: 15, habit: 2 }); remember(S, q, me(S), 'the night you met', 17, 6); return `You talk until they put the chairs up. ${q.name} writes a number on your actual hand.`; } },
+    { label: 'Buy a round: $15', off: poor(15), run: (S, q) => { f(S, { money: -15, social: 15, habit: 2 }); sip(S, 18); remember(S, q, me(S), 'the night you met', 17, 6); return `You talk until they put the chairs up. ${q.name} writes a number on your actual hand.`; } },
     { label: 'Make conversation', run: (S, q) => { remember(S, q, me(S), 'the night you met', check(S, .5, 'charm') ? 12 : 1); return `You talk about nothing, and it's easy. ${q.name} is in your phone now, spelled wrong.`; } },
     { label: 'Not tonight', run: (S, q) => { rel(S, me(S), q).known = false; return 'You turn a page of a book you brought to a bar. Message received.'; } }] },
   barFight: { cd: 5, title: 'Someone\'s drink is on you', text: '"You going to say sorry?" He threw it. He\'s enormous. He\'s wearing a shirt with a wolf on it.', because: () => 'You went to The Wet Sock.', choices: [
@@ -338,6 +339,6 @@ function beat(S, t) {
 export function jail(S, t, extra = 0) { S.heat = 0; S.record = true; fx(S, me(S), { stress: 20, money: -100 }); const n = 2 + extra; skipDays(S, n, 'in jail'); story(S, `Spent ${n} days in jail`); return `${t} ${n} days and a $100 fine. You learn a card game.`; }
 function leave(S, q, t) { split(S, me(S), q); remember(S, q, me(S), 'how it ended', -28, -28); if (S.roommateId === q.id) later(S, 1, 'roommateLeaves', q.id); return t; }
 
-Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS, TEMPTATIONS, CHAPTER_EVENTS, VARIANT_EXTRAS, CAREER_EVENTS, PARTNER_EVENTS, STORY_EVENTS);
+Object.assign(EVENTS, FAMILY_EVENTS, PLACE_EVENTS, TEMPTATIONS, CHAPTER_EVENTS, VARIANT_EXTRAS, CAREER_EVENTS, PARTNER_EVENTS, STORY_EVENTS, VICE_EVENTS);
 for (const [id, alts] of Object.entries(VARIANTS)) EVENTS[id].alts = alts;
 for (const id of ['tempted', 'gymPills', 'schoolCheat', 'till', 'package']) EVENTS[id].tempt = 1;

@@ -1,5 +1,6 @@
 // Draws the dollhouse. Reads state, never changes it.
 import { HOMES, VENUES, ACTIONS, SOCIALS } from './data.js';
+import { level } from './vices.js';
 import { baby, minor, kidsHome, lives, cribSpot } from './family.js';
 import { age } from './sim.js';
 export const W = 390, FH = 168, ROOF = 20, H = ROOF + FH * 3 + 8;
@@ -151,12 +152,13 @@ function head(c, L, o) {
   if (blink) { c.fillRect(ex - 8, -59, 5, 1.8); c.fillRect(ex + 3, -59, 5, 1.8); } else { c.beginPath(); c.arc(ex - 5.5, -59, 2.2, 0, 7); c.arc(ex + 5.5, -59, 2.2, 0, 7); c.fill(); }
   c.strokeStyle = INK; c.lineWidth = 1.7; c.lineCap = 'round'; c.beginPath();
   if (o.mood < 0) { c.arc(ex, -49, 3.4, Math.PI * 1.15, Math.PI * 1.85); const kid = o.age < 18, out = kid ? -63 : -65, inn = kid ? -65.5 : -63; c.moveTo(ex - 9, out); c.lineTo(ex - 3, inn); c.moveTo(ex + 9, out); c.lineTo(ex + 3, inn); } else if (o.mood > 0) c.arc(ex, -54, 4, .15 * Math.PI, .85 * Math.PI); else { c.moveTo(ex - 3, -51.5); c.lineTo(ex + 3, -51.5); } c.stroke();
-  c.fillStyle = 'rgba(226,85,63,.25)'; c.beginPath(); c.arc(ex - 9, -54, 2.8, 0, 7); c.arc(ex + 9, -54, 2.8, 0, 7); c.fill();
+  const hot = o.drunk || 0; c.fillStyle = `rgba(226,70,55,${.25 + hot * .17})`; c.beginPath(); c.arc(ex - 9, -54, 2.8 + hot * .45, 0, 7); c.arc(ex + 9, -54, 2.8 + hot * .45, 0, 7); c.fill();
 }
 export function drawPerson(c, L, x, y, o) {
   c.save(); c.translate(x, y); if (o.pose !== 'lie' && o.pose !== 'bust') { c.fillStyle = 'rgba(20,16,40,.22)'; c.beginPath(); c.ellipse(0, 0, 15, 3.4, 0, 0, 7); c.fill(); }
   const k = o.k || 1; c.scale(k, k); c.scale(o.face < 0 ? -1 : 1, 1); const t = o.t, legs = '#2f3358', w = o.pose === 'walk' ? Math.sin(t * 13) : 0;
   if (o.pose === 'lie') { c.translate(-26 / k, -25 / k); c.rotate(-Math.PI / 2); c.translate(0, 58); head(c, L, { ...o, sleep: o.sleep }); c.restore(); return; }
+  if (o.drunk) { c.translate(Math.sin(t * 1.7) * o.drunk * 1.4, 0); c.rotate(Math.sin(t * 1.7) * .035 * o.drunk); }
   const bob = o.pose === 'walk' ? -Math.abs(w) * 2 : Math.sin(t * 2.2 + (o.seed || 0)) * .6; const sit = o.pose === 'sit';
   if (sit) c.translate(0, -8);
   c.strokeStyle = legs; c.lineCap = 'round'; c.lineWidth = 7.5; c.beginPath();
@@ -209,7 +211,7 @@ export function draw(c, cw, ch, S, dt, t, speed, ageOf) {
     const mood = p.stress > 65 || p.needs.hunger < 15 || p.needs.energy < 12 || (minor(S, p) && p.livesWith === S.playerId && p.care < 30) ? -1 : p.stress < 35 && p.needs.fun > 45 ? 1 : 0; let seed = 0; for (const ch of p.id) seed += ch.charCodeAt(0);
     const hide = doing && act.id === 'shower'; if (hide) { c.save(); c.globalAlpha = .45; }
     const kid = minor(S, p), k = kid ? sizeOf(age(S, p)) : 1; const bunk = pose === 'lie' && kid && HOMES[S.home].objs.bed2 && at0.filter(q => !baby(S, q)).indexOf(p) === 1 ? 40 : 0; const sy = s.y - bunk;
-    drawPerson(c, p.look, s.x, sy, { k, pose, face: pose === 'lie' ? 1 : p.face || 1, t, mood, seed, sleep: act?.id === 'sleep' || (act?.id === 'nap' && doing), age: ageOf(p) });
+    drawPerson(c, p.look, s.x, sy, { k, pose, face: pose === 'lie' ? 1 : p.face || 1, t, mood, seed, drunk: p.id === S.playerId ? level(S) : 0, sleep: act?.id === 'sleep' || (act?.id === 'nap' && doing), age: ageOf(p) });
     if (hide) { c.restore(); c.fillStyle = 'rgba(120,200,240,.8)'; for (let i = 0; i < 9; i++) box(c, s.x - 9 + i * 2.3, s.y - 88 + ((t * 130 + i * 31) % 84), 1.4, 7, 'rgba(120,200,240,.9)'); }
     if (pose === 'lie') { rr(c, s.x - 21, sy - 27, 64, 19, 6, kid ? (bunk ? '#ff9a5c' : '#5fc9a8') : p.id === S.roommateId ? '#f2c14e' : S.home === 'motel' ? '#a3654e' : '#3558b8'); rr(c, s.x - 21, sy - 27, 9, 19, 5, 'rgba(255,255,255,.35)'); if (d.icon === '💤' || act.id === 'sleep') { c.fillStyle = '#fff'; c.font = '800 13px ui-rounded, system-ui'; const k = (t * .5) % 1; c.globalAlpha = 1 - k; c.fillText('z', s.x - 26 + k * 10, sy - 46 - k * 20); c.globalAlpha = 1; } }
     if (p.id === S.playerId) { const yy = s.y - (pose === 'lie' ? 62 : pose === 'sit' ? 100 : 92) + Math.sin(t * 3) * 2.5; c.fillStyle = p.stress > 80 ? '#ff4b3a' : p.stress > 55 ? '#ffb02e' : '#5fe08a'; c.strokeStyle = INK; c.lineWidth = 1.6; c.beginPath(); c.moveTo(s.x, yy - 8); c.lineTo(s.x + 6, yy - 1); c.lineTo(s.x, yy + 7); c.lineTo(s.x - 6, yy - 1); c.closePath(); c.fill(); c.stroke(); }

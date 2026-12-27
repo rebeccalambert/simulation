@@ -8,7 +8,7 @@ import { maybeConceive } from './family.js';
 
 const pr = p => PRONOUNS[p.pro] || PRONOUNS.they, f = (S, o) => fx(S, me(S), o), aff = (S, q) => rel(S, q, me(S)).aff, trust = (S, q) => rel(S, q, me(S)).trust;
 const poor = n => S => (me(S).money < n ? `You have $${me(S).money}` : null);
-const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0), .03, .96));
+const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0) - (S.drunk > 41 ? .15 : 0), .03, .96));
 const known = S => others(S).filter(q => rel(S, me(S), q).known), coworker = S => known(S).find(q => q.role === 'Works with you') || null;
 const CARD = 'What you can\'t cover goes on your card';
 const promote = (S, perf) => climb(S, perf);

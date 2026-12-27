@@ -1,4 +1,5 @@
 // Work after the first promotion: bluffing, the choice in the middle, and what each way of living it does to you.
+import { sip } from './vices.js';
 import { JOBS } from './data.js';
 import { me, P, others, rel, has, chance, int, pick, clamp, fx, log, story, remember, later, trigger, loseJob, partner, age, jobTitle, wage } from './sim.js';
 import { kidsHome, minor, baby } from './family.js';
@@ -6,7 +7,7 @@ import { TITLES, OPEN, gap, gapText, climb, demote, startPath, openBiz, hire, sa
 
 const f = (S, o) => fx(S, me(S), o), J = S => me(S).job, at = S => workplace(J(S)), lower = s => s.toLowerCase();
 const poor = n => S => (me(S).money < (typeof n === 'function' ? n(S) : n) ? `You have $${me(S).money}` : null), CARD = 'What you can\'t cover goes on your card';
-const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0), .03, .96));
+const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0) - (S.drunk > 41 ? .15 : 0), .03, .96));
 const s_ = c => (c.pro === 'he' ? 'he' : 'she'), o_ = c => (c.pro === 'he' ? 'him' : 'her'), p_ = c => (c.pro === 'he' ? 'his' : 'her'), Cap = s => s[0].toUpperCase() + s.slice(1);
 const on = path => S => J(S)?.path === path, team = S => J(S)?.crew || [];
 const C = (S, e, k = 'n') => team(S).find(c => c.n === e.data?.[k]) || team(S)[0], up = (S, e, n, k) => { const c = C(S, e, k); if (c) c.m = clamp(c.m + n); };
@@ -168,7 +169,7 @@ export const CAREER_EVENTS = {
   isThisIt: K(5, { cd: 16, when: S => me(S).stress < 45, title: 'Is this it?', text: () => 'You\'re washing a cup. It\'s a nice cup. You\'re not tired, and nothing\'s wrong, and it comes up through the floor at you, quite politely: is this it?', because: () => 'You finally have time to hear yourself think.', choices: [
     { label: 'Dry the cup', run: S => { f(S, { stress: -10, fun: 6 }); return 'It\'s this. You put it on the shelf with the others. It\'s a good shelf. It holds.'; } },
     { label: 'Do something about it', bad: 1, hint: 'You\'ll feel alive. It costs $120, and your knees', off: poor(120), run: S => { f(S, { money: -120, fun: 32, stress: -6, health: chance(S, .4) ? -14 : -2 }); return '$120 for a trampoline class with people half your age. For four seconds, at the top of one bounce, you\'re nobody\'s anything.'; } },
-    { label: 'Have a drink about it', run: S => { f(S, { habit: 6, stress: -7, fun: 6 }); return 'You use the cup.'; } }] }),
+    { label: 'Have a drink about it', run: S => { f(S, { habit: 6, stress: -7, fun: 6 }); sip(S, 20); return 'You use the cup.'; } }] }),
   furniture: K(5, { cd: 18, when: S => J(S).days > 6, title: 'They\'re looking at the quiet ones', text: S => `New people at ${at(S)}, with a new plan. "Who's that?" says one, pointing at you. "I think that's just where they sit," says someone.`, because: () => 'You stopped trying to be noticed. It worked.', choices: [
     { label: 'Have one very good week', run: S => { f(S, { perf: 18, energy: -22, stress: 11 }); return 'You run around with a clipboard. You say "deliverable." By Friday they think you\'re essential. By Monday you\'re back to being furniture.'; } },
     { label: 'Stay very still', bad: 1, hint: 'It might pass. You might be out, with two weeks\' pay', run: S => { if (J(S).perf > 55 ? chance(S, .85) : chance(S, .5)) { f(S, { stress: -4, fun: 6 }); return 'They let go of the person next to you. They were standing up.'; } const n = wage(J(S)) * 2; return drop(S, 'Let go, quietly', `$${n}, and a card with someone else's name crossed out. You find out you'd been there longer than the building.`, n); } }] }),

@@ -1,6 +1,6 @@
 // Going out, meeting people, and moving house.
 import { ACTIONS, HOMES, JOBS, VENUES } from './data.js';
-import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, later, others, partner, wantsRomance, makeNpc, startAct, moveHome, weighted, book } from './sim.js';
+import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, later, others, partner, wantsRomance, makeNpc, startAct, moveHome, weighted, book, enough } from './sim.js';
 import { is, price, focusOff } from './twists.js';
 import { hours } from './career.js';
 import { lives, sendAway, spouse, kidsHome, fillRoom, setRent, isKin } from './family.js';
@@ -17,7 +17,7 @@ export function outStart(S, id, shift) {
 }
 export function placeBlocked(S, id, sick) {
   const p = me(S), a = ACTIONS[VENUES[id].go], j = p.job && !sick && hours(p.job);
-  return focusOff(S, 'out') || (p.money < price(S, VENUES[id].go) ? `You need $${a.cost}` : null) || (outStart(S, id, j ? [j.start, j.end] : null) == null ? 'Doesn\'t fit around work today' : null);
+  return focusOff(S, 'out') || (id === 'bar' && S.vice?.barred > S.day ? 'You\'re barred for now' : null) || (p.money < price(S, VENUES[id].go) ? `You need $${a.cost}` : null) || (outStart(S, id, j ? [j.start, j.end] : null) == null ? 'Doesn\'t fit around work today' : null);
 }
 
 // ---------- who's there ----------
@@ -52,7 +52,7 @@ export function venueMinute(S) {
 export function venueDecide(S, p) {
   const mine = p.id === S.playerId, v = venue(S), n = p.needs, list = [], done = id => p.acts?.[id] || 0;
   if (mine && (S.minute - S.arrived > 210 || n.energy < 6 || (n.hunger < 6 && p.money < 10))) return startAct(S, p, 'leave');
-  for (const id of v.acts) { const a = ACTIONS[id]; if (a.cost && (p.money < a.cost + (mine ? 30 : 0) || a.cost > 15)) continue; if (id === 'round' && has(p, 'anxious')) continue; list.push([[id], (.5 + (id === 'round' ? .5 + p.habit / 50 : 0) + (a.fx.hunger > 0 ? ((100 - n.hunger) / 100) ** 2 * 2 : 0)) / (1 + done(id) * .6)]); }
+  for (const id of v.acts) { const a = ACTIONS[id]; if (a.cost && (p.money < a.cost + (mine ? 30 : 0) || a.cost > 15)) continue; if (id === 'round' && (has(p, 'anxious') || (mine && enough(S)))) continue; list.push([[id], (.5 + (id === 'round' ? .5 + p.habit / 50 : 0) + (a.fx.hunger > 0 ? ((100 - n.hunger) / 100) ** 2 * 2 : 0)) / (1 + done(id) * .6)]); }
   for (const q of Object.values(S.people)) {
     if (q === p || q.where !== 'venue' || !q.alive || q.act?.soc || q.act?.id === 'listen' || q.act?.block) continue; const r = rel(S, p, q), w = .25 + ((100 - n.social) / 100) ** 2;
     if (!r.known) { list.push([['introduce', q.id], w * (p.skills.charm > 20 ? .9 : .5) * (has(p, 'anxious') ? .3 : 1)]); continue; }

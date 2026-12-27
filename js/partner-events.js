@@ -9,7 +9,7 @@ import { planDone, refuse, promise, wouldAct, guest, bringMother, sendGuest, mot
 const f = (S, o) => fx(S, me(S), o), pr = q => (q.pro === 'he' ? { s: 'he', o: 'him', p: 'his' } : { s: 'she', o: 'her', p: 'her' }), Cap = s => s[0].toUpperCase() + s.slice(1);
 const poor = n => S => (me(S).money < n ? `You have $${me(S).money}` : null), CARD = 'What you can\'t cover goes on your card';
 const glad = (S, q, t, a = 14, tr = 8) => remember(S, q, me(S), t, a, tr);
-const check = (S, base, skill) => chance(S, clamp(base + me(S).skills[skill] * .006 - (me(S).stress > 80 ? .1 : 0), .05, .95));
+const check = (S, base, skill) => chance(S, clamp(base + me(S).skills[skill] * .006 - (me(S).stress > 80 ? .1 : 0) - (S.drunk > 41 ? .15 : 0), .05, .95));
 const stopWork = (S, q, days) => { q.job = null; q.off = S.day + days; q.stress = Math.max(5, q.stress - 30); };
 const study = (S, q, days) => { q.study = S.day + days; if (!q.job) q.off = S.day + days; };
 const stall = (S, q, n) => later(S, int(S, 6, 10), 'stallResult', q.id, { n });

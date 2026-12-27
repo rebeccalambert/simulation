@@ -10,7 +10,7 @@ import { arc, go, end } from './storylines.js';
 
 const pr = p => PRONOUNS[p.pro] || PRONOUNS.they, f = (S, o) => fx(S, me(S), o), cap = t => t[0].toUpperCase() + t.slice(1);
 const poor = n => S => (me(S).money < n ? `You have $${me(S).money}` : null);
-const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0), .03, .96));
+const check = (S, base, skill, k = .006) => chance(S, clamp(base + me(S).skills[skill] * k - (me(S).stress > 80 ? .1 : 0) - (S.drunk > 41 ? .15 : 0), .03, .96));
 const CARD = 'What you can\'t cover goes on your card';
 const aff = (S, q) => rel(S, q, me(S)).aff, trust = (S, q) => rel(S, q, me(S)).trust;
 const on = id => (S, q) => arc(S, id)?.who === q?.id;
