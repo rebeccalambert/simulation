@@ -1,6 +1,6 @@
 // Going out, meeting people, and moving house.
 import { ACTIONS, HOMES, JOBS, VENUES } from './data.js';
-import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, later, others, partner, wantsRomance, makeNpc, startAct, moveHome, weighted } from './sim.js';
+import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, later, others, partner, wantsRomance, makeNpc, startAct, moveHome, weighted, book } from './sim.js';
 import { lives, sendAway, spouse, kidsHome, fillRoom, setRent, isKin } from './family.js';
 
 export const venue = S => (S.at ? VENUES[S.at] : null);
@@ -78,6 +78,6 @@ export function homeReason(S, id) {
   const p = me(S); return S.home === id ? 'You live here' : S.strikes ? 'Not while you\'re behind on rent' : id === 'loft' && S.record ? 'They ran a background check' : id !== 'apartment' && !p.job ? 'They want proof of income' : p.money < deposit(S, id) ? `You need $${deposit(S, id)}` : p.where !== 'home' || p.act?.block ? 'Not while you\'re out' : null;
 }
 export function moveTo(S, id) {
-  if (homeReason(S, id)) return false; const p = me(S), up = HOMES[id].rent > HOMES[S.home].rent; p.money -= deposit(S, id); moveHome(S, id); fx(S, p, { energy: -18, stress: up ? -14 : 6, fun: up ? 25 : 0 });
+  if (homeReason(S, id)) return false; const p = me(S), up = HOMES[id].rent > HOMES[S.home].rent; p.money -= deposit(S, id); book(S, 'Moving in'); moveHome(S, id); fx(S, p, { energy: -18, stress: up ? -14 : 6, fun: up ? 25 : 0 });
   story(S, `Moved into ${HOMES[id].name}`); log(S, up ? `${HOMES[id].name}. You keep opening doors just because there are doors.` : `Smaller, cheaper, yours. ${HOMES[id].name}.`, up ? 'good' : ''); setRent(S); fillRoom(S); return true;
 }

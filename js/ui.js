@@ -77,7 +77,7 @@ function showNight() {
   show('night', `${top(`Day ${S.day} is over`, `${r.slept ? `About ${Math.round(r.slept)} hours of sleep.` : ''}`, false)}
     ${r.rows.length ? `<div class="chips">${r.rows.map(x => `<span class="chip ${x.good ? 'good' : 'bad'}">${x.l} ${x.n > 0 ? '+' : '−'}${x.unit}${Math.abs(x.n)}</span>`).join('')}</div>` : ''}
     ${r.log.length ? `<div class="lines">${r.log.map(l => `<div class="${l.k === 'event' ? '' : esc(l.k)}">${esc(l.t)}</div>`).join('')}</div>` : '<p>Nothing happened. Enjoy it.</p>'}
-    ${r.bills?.length ? `<h3>Bills and help</h3><div class="lines">${r.bills.map(x => `<div class="${x.n < 0 ? 'bad' : 'good'}">${esc(x.t)}: ${x.n < 0 ? '−' : '+'}$${Math.abs(x.n)}</div>`).join('')}</div>` : ''}
+    ${r.bills?.length ? `<h3>Money today</h3><div class="lines">${r.bills.slice().sort((a, b) => b.n - a.n).map(x => `<div class="${x.n < 0 ? 'bad' : 'good'}">${esc(x.t)}: ${x.move ? '' : x.n < 0 ? '−' : '+'}$${Math.abs(x.n)}</div>`).join('')}</div>` : ''}
     ${r.feel.length ? `<h3>How people feel about you</h3><div class="chips">${r.feel.map(f => `<span class="chip ${f.d > 0 ? 'good' : 'bad'}">${esc(f.name)} ${f.d > 0 ? '+' : '−'}${Math.abs(f.d)}</span>`).join('')}</div>` : ''}
     ${r.mad.length ? `<h3>Still mad</h3><div class="lines">${r.mad.map(m => `<div>${esc(m.name)}, about ${esc(m.why)}</div>`).join('')}</div>` : ''}
     ${r.news.length ? `<h3>Meanwhile</h3><div class="lines">${r.news.map(n => `<div>${esc(n)}</div>`).join('')}</div>` : ''}
@@ -101,9 +101,9 @@ function showSetup(id) {
 }
 function showPerson(id) {
   const p = G.me(S), q = G.P(S, id); if (id === S.playerId) return showLife(); const r = G.rel(S, q, p), here = q.where === p.where && ['home', 'venue'].includes(p.where) && S.phase === 'day';
-  if (!G.rel(S, p, q).known) return show('person', `${top('Someone new', `About ${G.age(S, q)}. You haven't met.`, true, face(q))}<p>${TRAITS[q.traits[0]].name}, by the look of it.</p>${here ? `<button class="big" data-do="social" data-id="introduce" data-who="${id}">Introduce yourself</button>` : ''}`);
+  if (!G.rel(S, p, q).known) return show('person', `${top('Someone new', `${G.gender(q)}, about ${G.age(S, q)}. You haven't met.`, true, face(q))}<p>${TRAITS[q.traits[0]].name}, by the look of it.</p>${here ? `<button class="big" data-do="social" data-id="introduce" data-who="${id}">Introduce yourself</button>` : ''}`);
   const ties = kidTies(q);
-  const kin = G.kinship(S, q), kid = G.minor(S, q); const status = [kin ? kin : p.partner === id ? S.engaged === id ? 'Engaged to you' : 'Your partner' : S.affair === id ? 'Your secret' : q.ex ? 'Your ex' : q.id === S.roommateId ? 'Roommate' : q.role, G.age(S, q) || 'newborn', kid ? (q.livesWith === p.id ? 'lives with you' : q.livesWith === 'care' ? 'in foster care' : `lives with ${G.P(S, q.livesWith)?.name}`) : q.job ? G.jobTitle(q.job) : 'Out of work', q.preg?.told ? 'Pregnant' : '', q.partner && q.partner !== p.id ? `Seeing ${G.P(S, q.partner)?.name}` : ''].filter(Boolean).join(', ');
+  const kin = G.kinship(S, q), kid = G.minor(S, q); const status = [G.gender(q), kin ? kin : p.partner === id ? S.engaged === id ? 'Engaged to you' : 'Your partner' : S.affair === id ? 'Your secret' : q.ex ? 'Your ex' : q.id === S.roommateId ? 'Roommate' : q.role, G.age(S, q) || 'newborn', kid ? (q.livesWith === p.id ? 'lives with you' : q.livesWith === 'care' ? 'in foster care' : `lives with ${G.P(S, q.livesWith)?.name}`) : q.job ? G.jobTitle(q.job) : 'Out of work', q.preg?.told ? 'Pregnant' : '', q.partner && q.partner !== p.id ? `Seeing ${G.P(S, q.partner)?.name}` : ''].filter(Boolean).join(', ');
   const acts = Object.keys(SOCIALS).filter(k => { const why = G.reason(S, k, id); return !why && !(k === 'borrow' && r.aff < 0) && !(k === 'apology' && !r.mem.some(m => m.w < 0 && !m.s)); });
   show('person', `${top(q.name + ' ' + q.last, esc(status), true, face(q, moodAt(q)))}
     <div class="stat"><span>Affection</span><i style="--v:${(r.aff + 100) / 2}%;--c:${r.aff < 0 ? '#d8361f' : '#157a45'}"></i><em>${Math.round(r.aff)}</em></div><div class="stat"><span>Trust</span><i style="--v:${r.trust}%"></i><em>${Math.round(r.trust)}</em></div>${kid && q.livesWith === p.id ? `<div class="stat"><span>Looked after</span><i style="--v:${q.care}%;--c:${q.care < 32 ? '#d8361f' : '#157a45'}"></i><em>${Math.round(q.care)}</em></div>` : ''}${kid && G.age(S, q) >= 5 ? `<div class="stat"><span>Schoolwork</span><i style="--v:${q.school || 0}%;--c:#3558b8"></i><em>${Math.floor(q.school || 0)}</em></div><p>${(q.school || 0) >= 60 ? 'On track for a degree.' : (q.school || 0) >= 38 ? 'On track for a certificate. 60 gets a degree.' : 'On track to just finish school. 38 gets a certificate.'}</p>` : ''}${!kid && r.attr > 0 && r.known && (r.aff > 15 || p.partner === id) ? `<div class="stat"><span>Attraction</span><i style="--v:${r.attr}%;--c:#c8587d"></i><em>${Math.round(r.attr)}</em></div>` : ''}
@@ -114,7 +114,7 @@ function showPerson(id) {
 }
 function showPeople() {
   const p = G.me(S), list = G.folk(S).filter(q => G.rel(S, p, q).known).sort((a, b) => !!G.kinship(S, b) - !!G.kinship(S, a) || (p.partner === b.id) - (p.partner === a.id) || G.rel(S, b, p).aff - G.rel(S, a, p).aff);
-  show('people', `${top('People', 'They all have lives of their own.')}<div class="list">${list.map(q => `<button class="opt row" data-do="person" data-who="${q.id}">${face(q, moodAt(q), 's')}${esc(q.name)}${G.minor(S, q) ? `, ${G.age(S, q) || 'newborn'}` : p.partner === q.id && !p.spouse ? ', your partner' : ''}<small>${G.kinship(S, q) ? `${G.kinship(S, q)}. ` : ''}${feeling(G.rel(S, q, p).aff)}. ${kidTies(q)[0] && !G.kinship(S, q) ? `${esc(kidTies(q)[0])}. ` : ''}${q.where === p.where && p.where !== 'out' ? 'Here now' : q.where === 'home' ? 'At your place' : G.lives(S, q) ? 'Out' : q.livesWith === 'care' ? 'In foster care' : G.kinship(S, q) ? 'Lives elsewhere' : esc(q.role)}</small></button>`).join('') || '<p>There\'s nobody. That can change.</p>'}</div>`);
+  show('people', `${top('People', 'They all have lives of their own.')}<div class="list">${list.map(q => `<button class="opt row" data-do="person" data-who="${q.id}">${face(q, moodAt(q), 's')}${esc(q.name)}${G.minor(S, q) ? `, ${G.age(S, q) || 'newborn'}` : p.partner === q.id && !p.spouse ? ', your partner' : ''}<small>${G.gender(q)}. ${G.kinship(S, q) ? `${G.kinship(S, q)}. ` : ''}${feeling(G.rel(S, q, p).aff)}. ${kidTies(q)[0] && !G.kinship(S, q) ? `${esc(kidTies(q)[0])}. ` : ''}${q.where === p.where && p.where !== 'out' ? 'Here now' : q.where === 'home' ? 'At your place' : G.lives(S, q) ? 'Out' : q.livesWith === 'care' ? 'In foster care' : G.kinship(S, q) ? 'Lives elsewhere' : esc(q.role)}</small></button>`).join('') || '<p>There\'s nobody. That can change.</p>'}</div>`);
 }
 function showMoney() {
   const p = G.me(S), rent = G.rentIn(S);
@@ -166,8 +166,8 @@ const HOWTO = `<div class="list"><p><b>Pick a focus each morning.</b> One big th
 // ---------- creating a person ----------
 let mk = null;
 const roll = () => { const r = a => a[Math.floor(Math.random() * a.length)]; return { name: '', look: { skin: r(LOOKS.skin), hair: r(LOOKS.hair), style: r(LOOKS.style), shirt: r(LOOKS.shirt) }, traits: [], into: ['she', 'he', 'they'], body: r(['carry', 'sire']) }; };
-const BODY = { carry: 'Can get pregnant', sire: 'Can get someone pregnant', neither: 'Neither' };
-const askBody = () => show('body', `${top('One quick question', 'Your life started before families existed. Which of these is you?', false)}<div class="list">${Object.entries(BODY).map(([k, n]) => `<button class="opt" data-do="setbody" data-k="${k}">${n}</button>`).join('')}</div>`, { close: false });
+const BODY = { carry: 'Female', sire: 'Male' };
+const askBody = () => show('body', `${top('One quick question', 'Everyone here is male or female now. Which are you?', false)}<div class="list">${Object.entries(BODY).map(([k, n]) => `<button class="opt" data-do="setbody" data-k="${k}">${n}</button>`).join('')}</div>`, { close: false });
 const INTO = { all: ['Everyone', ['she', 'he', 'they']], w: ['Women', ['she', 'they']], m: ['Men', ['he', 'they']], none: ['Nobody', []] };
 function showCreate() {
   const sw = (k, label, vals, txt) => `<h3>${label}</h3><div class="sw">${vals.map((v, i) => `<button data-do="look" data-k="${k}" data-v="${v}" ${txt ? 'class="w"' : `style="--c:${v}" aria-label="${label} ${i + 1}"`} aria-pressed="${mk.look[k] === v}">${txt ? v[0].toUpperCase() + v.slice(1) : ''}</button>`).join('')}</div>`;
@@ -176,7 +176,7 @@ function showCreate() {
     <input type="text" id="mkname" maxlength="14" placeholder="First name" aria-label="First name" autocomplete="off" autocapitalize="words" value="${esc(mk.name)}">
     ${sw('skin', 'Skin', LOOKS.skin)}${sw('style', 'Hair', LOOKS.style, true)}${sw('hair', 'Hair color', LOOKS.hair)}${sw('shirt', 'Shirt', LOOKS.shirt)}
     <h3>Falls for</h3><div class="sw">${Object.entries(INTO).map(([k, [n, v]]) => `<button class="w" data-do="into" data-k="${k}" aria-pressed="${String(v) === String(mk.into)}">${n}</button>`).join('')}</div>
-    <div><h3>Pregnancy</h3><p>Anyone can adopt.</p></div><div class="sw">${Object.entries(BODY).map(([k, n]) => `<button class="w" data-do="mkbody" data-k="${k}" aria-pressed="${mk.body === k}">${n}</button>`).join('')}</div>
+    <h3>Gender</h3><div class="sw">${Object.entries(BODY).map(([k, n]) => `<button class="w" data-do="mkbody" data-k="${k}" aria-pressed="${mk.body === k}">${n}</button>`).join('')}</div>
     <div><h3>Pick two traits</h3><p>There's a third. You'll find out.</p></div><div class="list two">${Object.entries(TRAITS).map(([k, t]) => { const on = mk.traits.includes(k), no = !on && (mk.traits.length >= 2 || mk.traits.some(x => TRAITS[x].opposite === k)); return `<button class="opt" data-do="trait" data-k="${k}" aria-pressed="${on}" ${no ? 'disabled' : ''}>${t.name}<small>${t.blurb}</small></button>`; }).join('')}</div>
     <button class="big" data-do="born" ${mk.traits.length === 2 ? '' : 'disabled'}>${mk.traits.length === 2 ? 'Move in' : 'Pick two traits first'}</button><button class="big alt" data-do="cancelnew">Back</button>`, { cls: 'full', close: false });
   sheet.scrollTop = y; R.portrait($('mkface'), { look: mk.look }, 1, '#f0b63f');
@@ -224,7 +224,7 @@ const DO = {
   focus(d) { if (FOCUS[d.id].pick) { plan.pick = d.id; open = null; showPick(); } else begin(d.id); }, sick() { plan.sick = !plan.sick; showMorning(); }, pick(d) { const f = plan.pick; begin(f, d.arg); }, unpick() { plan.pick = null; open = null; showMorning(); },
   choose(d) { G.resolve(S, +d.i); save(); open = null; hide(); paint(); sync(); }, dismiss() { G.dismiss(S); hide(); save(); paint(); sync(); }, next() { hide(); G.nextDay(S); R.resetView(); save(); paint(); sync(); },
   heir(d) { const h = G.P(S, d.who), y = G.minor(S, h) ? 18 - G.age(S, h) : 0; if (!G.continueAs(S, d.who)) return; seenLog = null; plan = {}; hide(); R.resetView(); save(); paint(); sync(); if (y) say(`${y} year${y === 1 ? '' : 's'} later`); },
-  setbody(d) { G.me(S).body = d.k; hide(); save(); sync(); },
+  setbody(d) { G.me(S).body = d.k; G.setGender(S, G.me(S), d.k === 'sire' ? 'he' : 'she'); hide(); save(); sync(); },
   again() { Store.saveLife(null); S = null; mk = roll(); title = true; hud.hidden = dock.hidden = true; hide(); showTitle(); showCreate(); },
   people: showPeople, life: showLife, trouble: showTrouble, menu: showMenu, person(d) { open = null; showPerson(d.who); }, cancel() { G.cancelAct(S); paint(); },
   act(d) { const r = G.enqueue(S, d.id); hide(); if (r === true && G.me(S).act?.block) say('Added. It\'ll have to wait until this is done.'); paint(); },

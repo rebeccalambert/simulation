@@ -1,6 +1,6 @@
 // Marriage, pregnancy, children, custody, and carrying on after a death.
 import { EDU_CREDITS, ACTIONS, HOMES, JOBS, LOOKS, NAMES, SKILLS, TRAITS } from './data.js';
-import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, remember, trigger, charge, partner, roommate, others, objs, makeNpc, makePerson, moveIn, wage, beginDay, npcLife, childStress, wantsRomance, hiddenTrait, pump } from './sim.js';
+import { me, P, rel, has, age, chance, int, pick, clamp, fx, log, story, remember, trigger, charge, partner, roommate, others, objs, makeNpc, makePerson, moveIn, wage, beginDay, npcLife, childStress, book, wantsRomance, hiddenTrait, pump } from './sim.js';
 
 export const ADULT = 18;
 export const folk = S => Object.values(S.people).filter(p => p.alive && p.id !== S.playerId);
@@ -52,7 +52,7 @@ export function divorce(S, q) { // called by split()
   story(S, `Divorced ${q.name}`); if (shared.length) trigger(S, 'custody', q.id); else fillRoom(S);
 }
 export function lost(S, q) { // someone in the family died: who takes the children, who fills the room
-  const p = me(S), was = p.spouse === q.id; q.spouse = null; if (was) { p.spouse = null; p.money += 200; }
+  const p = me(S), was = p.spouse === q.id; q.spouse = null; if (was) { p.spouse = null; p.money += 200; book(S, `What ${q.name} left you`); }
   if (S.engaged === q.id) S.engaged = null; q.preg = null;
   for (const k of childrenOf(S, q)) if (minor(S, k) && k.livesWith === q.id) { if (k.parents.includes(p.id)) { bringHome(S, k); trigger(S, 'kidArrives', k.id, { why: q.name }); } else k.livesWith = 'care'; }
   if (was) fillRoom(S);
@@ -91,7 +91,7 @@ export function learn(S, k, parentEdu, settled) { k.school = clamp((k.school || 
 export const schooling = k => ((k.school || 0) >= 60 ? 2 : (k.school || 0) >= 38 ? 1 : 0); // what they leave school with
 export function familyNight(S) {
   const p = me(S), w = spouse(S), home = kidsHome(S);
-  if (w?.job) { const c = Math.round(wage(w.job) * .5); p.money += c; (S.ledger ??= []).push({ t: `From ${w.name}`, n: c }); log(S, `${w.name} put $${c} toward the house.`); }
+  if (w?.job) { const c = Math.round(wage(w.job) * .5); p.money += c; book(S, `From ${w.name}`); log(S, `${w.name} put $${c} toward the house.`); }
   let bill = 0;
   for (const k of folk(S).filter(k => minor(S, k))) {
     const a = age(S, k), mine = k.parents.includes(p.id), r = rel(S, k, p); if (a >= 5) for (const s of SKILLS) k.skills[s] = clamp(k.skills[s] + .18);
@@ -104,7 +104,7 @@ export function familyNight(S) {
     if (a >= 3) childStress(S, k);
     k.raise += ((k.care + (r.aff + 100) / 2) / 2 - k.raise) * .06;
   }
-  if (bill) { charge(S, bill); (S.ledger ??= []).push({ t: 'Raising children', n: -bill }); log(S, `Raising children cost $${bill} today.`); }
+  if (bill) { charge(S, bill); book(S, 'Raising children'); log(S, `Raising children cost $${bill} today.`); }
   const babies = home.filter(k => baby(S, k)).length; if (babies) p.needs.energy = clamp(p.needs.energy - (w ? 7 : 13)); if (home.length > 2 && !['house', 'loft'].includes(S.home)) fx(S, p, { stress: 5 });
   if (!home.some(k => k.care < 12)) S.neglect = Math.max(0, (S.neglect || 0) - 1); if (S.neglect >= 3) { S.neglect = 0; trigger(S, 'cps', home.sort((a, b) => a.care - b.care)[0].id); }
   if (w) maybeConceive(S, w, .06);

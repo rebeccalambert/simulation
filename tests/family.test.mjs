@@ -5,7 +5,7 @@ function fresh(seed = 5, body = 'carry') { const S = G.newGame({ name: 'T', look
 // married (or not), with children of the given ages
 function family(seed, ages = [6], { married = true, withMe = true, body = 'carry' } = {}) {
   const S = fresh(seed, body), p = G.me(S), q = G.others(S)[1]; q.body = body === 'carry' ? 'sire' : 'carry'; q.job = { id: 'office', perf: 50, level: 0, days: 0 }; G.rel(S, q, p).aff = G.rel(S, p, q).aff = 50; G.setPartner(S, p, q); if (married) F.marry(S, q);
-  const ks = ages.map((years, i) => { const k = F.makeChild(S, { a: p, b: q, pro: ['she', 'he', 'they'][i % 3], name: 'Kid' + i, years, livesWith: withMe ? p.id : q.id }); if (withMe) F.bringHome(S, k); return k; });
+  const ks = ages.map((years, i) => { const k = F.makeChild(S, { a: p, b: q, pro: ['she', 'he'][i % 2], name: 'Kid' + i, years, livesWith: withMe ? p.id : q.id }); if (withMe) F.bringHome(S, k); return k; });
   S.pending = []; return { S, p, q, ks };
 }
 test('nobody under 18, and no relative, can ever be part of a romance', () => {
@@ -46,7 +46,7 @@ test('you can carry on as a spouse, a grown child, or a young one', () => {
     for (const x of G.kidsHome(S)) assert.equal(x.where, 'home'); assert.ok(!(G.roommate(S) && G.kidsHome(S).length)); G.resolve(S, 0); for (let g = 0; g < 9000 && !S.dead && S.day < 200; g++) { if (S.outcome) G.dismiss(S); else if (S.event) G.resolve(S, G.viewEvent(S).choices.find(c => !c.off).i); else if (S.phase === 'morning') G.setPlan(S, { focus: 'rest' }); else if (S.phase === 'night') G.nextDay(S); else G.step(S); }
   }
 });
-test('a life saved before this update still loads and plays', () => { const S = JSON.parse(JSON.stringify(fresh(8))); for (const p of Object.values(S.people)) for (const k of ['body']) delete p[k]; for (const k of ['gen', 'line', 'from', 'neglect', 'engaged', 'weddingDay']) delete S[k]; G.upgrade(S); assert.equal(G.me(S).body, null); G.me(S).body = 'carry'; G.setPlan(S, { focus: 'rest' }); for (let i = 0; i < 1500; i++) { S.event = S.outcome = null; S.pending = []; if (S.phase === 'night') G.nextDay(S); else if (S.phase === 'morning') G.setPlan(S, { focus: 'rest' }); else G.step(S); } assert.ok(S.day > 20); });
+test('a life saved before this update still loads and plays', () => { const S = JSON.parse(JSON.stringify(fresh(8))); for (const p of Object.values(S.people)) for (const k of ['body']) delete p[k]; for (const k of ['gen', 'line', 'from', 'neglect', 'engaged', 'weddingDay']) delete S[k]; G.me(S).pro = 'they'; G.upgrade(S); assert.equal(G.me(S).body, null); G.me(S).body = 'carry'; G.setGender(S, G.me(S), 'she'); G.setPlan(S, { focus: 'rest' }); for (let i = 0; i < 1500; i++) { S.event = S.outcome = null; S.pending = []; if (S.phase === 'night') G.nextDay(S); else if (S.phase === 'morning') G.setPlan(S, { focus: 'rest' }); else G.step(S); } assert.ok(S.day > 20); });
 test('family lines run for generations without getting stuck', () => { let gens = 0; for (let i = 300; i < 306; i++) { const { S } = play(i, i % 2 ? 'random' : 'sensible', 260, null, true); gens = Math.max(gens, S.gen); } assert.ok(gens >= 2, 'reached generation ' + gens); });
 
 test('rent is shown on the day it is paid', () => { const S = fresh(5); S.day = 22; S.rentDay = 23; G.me(S).money = 900; G.nextDay(S); assert.equal(S.rentPaid.d, 23); assert.equal(G.me(S).money, 900 - S.rent); assert.ok(S.ledger.some(x => x.t === 'Rent' && x.n === -S.rent)); assert.equal(G.rentIn(S), 4); });
@@ -58,4 +58,11 @@ test('a child helped with school starts adult life ahead; an ignored one does no
 test('a looked-after child calms down, a neglected one does not, and no child ever drinks', () => {
   const after = care => { const { S, p, ks: [k] } = family(8, [11]); k.stress = 100; k.habit = 60; for (let i = 0; i < 10; i++) { k.care = care; G.rel(S, k, p).aff = care ? 40 : -20; p.stress = 20; S.day++; F.familyNight(S); } assert.equal(k.habit, 0); return { S, k }; };
   assert.ok(after(80).k.stress < 35); const { S, k } = after(0); assert.ok(k.stress > 60); assert.match(G.worries(S, k)[0][1], /time/);
+});
+
+test('everyone is male or female, and old saves keep their romances', () => {
+  const { S, p, q } = (() => { const S = fresh(12), p = G.me(S), q = G.others(S)[0]; return { S, p, q }; })();
+  assert.ok(Object.values(S.people).every(x => ['she', 'he'].includes(x.pro))); p.pro = q.pro = 'they'; p.body = 'neither'; q.body = 'neither'; q.into = ['they']; p.into = ['they']; G.rel(S, p, q).attr = G.rel(S, q, p).attr = 40;
+  G.upgrade(S); assert.equal(p.body, null); assert.ok(['she', 'he'].includes(q.pro)); assert.ok(G.wantsRomance(S, p, q)); p.body = 'sire'; G.setGender(S, p, 'he'); assert.ok(G.wantsRomance(S, q, p)); assert.equal(G.gender(p), 'Male');
+  const was = JSON.stringify(S.people); G.upgrade(S); assert.equal(JSON.stringify(S.people), was);
 });
