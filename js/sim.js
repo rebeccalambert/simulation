@@ -10,6 +10,8 @@ import { NOT_OWNER, owner, hours, workplace, promoCheck, bluffShift, ownShift, c
 import { partnerNight, partnerBrewing } from './partner.js';
 import { arcNight, arcMinute, arcBrewing } from './storylines.js';
 export { arcLines } from './storylines.js';
+import { hb, bodyAct, bodyNight, bodyBrewing, smoker } from './body.js';
+export { hb, bodyLines, relief, smoker } from './body.js';
 import { freshVice, sip, soak, level, mixing, viceMinute, viceBrewing, sleepItOff, dryNight, getClean, deedReason, deedDone } from './vices.js';
 import { noteWrong, overheard, grudgeNight } from './grudges.js';
 export { DARES, SMASH, PERSONAL, fits, secretOf, wrongOf } from './grudges.js';
@@ -320,7 +322,9 @@ export function reason(S, id, who = null) { // why the player cannot do this now
   if (id === 'sleep' && S.minute < 1200) return 'Too early. Try a nap';
   if (id === 'adopt') return S.adopting ? 'You\'re on the list' : S.home === 'motel' ? 'They won\'t place a child at the Sleep Eazy' : !p.job ? 'You need a job first' : S.record ? 'Not with your record' : p.money < 300 ? 'You need $300' : age(S, p) < 21 ? 'You have to be 21' : p.where !== 'home' ? 'You\'re out' : null;
   if (id === 'bar' && S.vice.barred > S.day) return `You're barred for ${S.vice.barred - S.day} more day${S.vice.barred - S.day === 1 ? '' : 's'}`;
-  if (id === 'group' && p.habit < 20 && !(S.chain.pills > 1)) return 'You don\'t need this (yet)';
+  if ((id === 'smoke' || id === 'smokeBar') && p.preg) return 'Not while you\'re pregnant'; if ((id === 'smoke' || id === 'smokeBar') && hb(p).today >= 6) return 'Your chest says no';
+  if (id === 'patches') return hb(p).smoke < 10 ? 'You don\'t need these (yet)' : hb(p).patch > S.day ? 'You\'re wearing one' : null;
+  if (id === 'group' && p.habit < 20 && hb(p).smoke < 20 && !(S.chain.pills > 1)) return 'You don\'t need this (yet)';
   if (a.away && !a.out && p.where !== 'home') return 'You\'re out';
   return null;
 }
@@ -383,7 +387,8 @@ function finish(S, p, aborted = false) {
     fx(S, p, { hunger: -30, stress: 6 }); pop(S, p.id, '🔥');
     if ((p.needs.energy < 15 || level(S) > 1) && !(S.cd.kitchenFire > S.day) && chance(S, .3)) trigger(S, 'kitchenFire'); else log(S, 'Burned dinner. Ate it anyway.', 'bad');
   }
-  if (a.id === 'drink' || a.id === 'round') sip(S); if ({ snack: 1, cook: 1, fries: 1, cafe: 1 }[a.id]) soak(S, a.id === 'cook' ? 16 : 10);
+  bodyAct(S, a.id === 'smokeBar' ? 'smoke' : a.id);
+  if (a.id === 'drink' || a.id === 'round') sip(S); if ({ snack: 1, cook: 1, takeout: 1, fries: 1, cafe: 1 }[a.id]) soak(S, a.id === 'cook' ? 16 : 10);
   if (a.id === 'group' || a.id === 'clinic') getClean(S, 2);
   if (level(S) > 1 && ACTIONS[a.id].tag === 'effort') { log(S, `You did it drunk. Hardly any of it went in.`, 'bad'); if (['workout', 'lift', 'run', 'tinker', 'fix', 'workshop'].includes(a.id) && chance(S, .3)) { fx(S, p, { health: -Math.min(8, Math.max(0, p.health - 6)), stress: 5 }); log(S, 'You were drunk, and you dropped something. It was heavy. It was on your foot.', 'bad'); } }
   if (a.id === 'fix') { if (chance(S, .45 + p.skills.handiness / 90)) { log(S, `Fixed the ${S.broken}. Actually fixed it.`, 'good'); S.broken = null; fx(S, p, { stress: -8 }); } else { log(S, `The ${S.broken} is still broken, and now it makes a noise.`, 'bad'); fx(S, p, { stress: 7 }); } }
@@ -479,6 +484,7 @@ function decide(S, p) {
   if (res) {
     if (n.hunger < 65) { add('snack', u('hunger') * (p.money < 25 ? 3 : 1.6)); add('cook', u('hunger') * 3.4 * (n.energy < 20 ? .4 : 1)); }
     if (n.energy < 45) { add('nap', u('energy') * (has(p, 'lazy') ? 3 : 1.4) * (S.minute < 1140 ? 1 : 0)); add('coffee', u('energy')); }
+    if (has(p, 'lazy') && n.hunger < 55) add('takeout', u('hunger') * 1.6);
     add('shower', .12 + p.stress / 400); add('scroll', .15 + u('fun') * .6); add('walk', (p.stress / 100) ** 2 * .8 + (has(p, 'reckless') ? .1 : .05));
     if (has(p, 'hothead') || p.skills.fitness > 25) add('workout', .15 + p.stress / 500); if (has(p, 'ambitious')) add('study', .3);
     if (p.habit > 15 && S.minute > 900 && !(mine && enough(S))) add('drink', (p.habit / 100) ** 1.3 * 2.6 + (p.stress / 100) ** 2); if (has(p, 'reckless') && p.money > 60) add('gamble', .12);
@@ -652,13 +658,13 @@ function endDay(S) {
   nightly(S); if (S.dead) return; sleepItOff(S, hrs); S.phase = 'night'; report(S);
 }
 // How hard you've lived. 1 = well. It decides how much time you get once you're old.
-const wear = p => 1 + Math.max(0, 75 - p.health) / 35 + Math.max(0, p.stress - 45) / 45 + p.habit / 60;
+const wear = p => 1 + Math.max(0, 75 - p.health) / 35 + Math.max(0, p.stress - 45) / 45 + p.habit / 60 + Math.max(0, hb(p).wear - 15) / 70;
 function nightly(S) {
   const p = me(S), n = p.needs, a = age(S, p);
   fx(S, p, { stress: (n.energy > 65 ? -13 : -3) }); for (const w of S.wants) if (!w.done) fx(S, p, { stress: 3 });
   p.health = clamp(p.health + (n.energy > 55 ? 2.4 : -1.2) + (n.hunger > 22 ? 1.6 : -2.5) - (p.stress > 80 ? 1.8 : 0) - p.habit / 28 + p.skills.fitness / 60 - (S.chain.lump ? 3.5 : 0) - Math.max(0, a - 50) * .07);
   if (!S.drank) { if (p.habit > 50) { fx(S, p, { stress: 9 }); log(S, 'You didn\'t drink today. Your hands noticed.'); } p.habit = clamp(p.habit - 1.6); }
-  dryNight(S); if (S.suspicion > 0) S.suspicion = clamp(S.suspicion - 2); S.heat = clamp(S.heat - 2);
+  dryNight(S); bodyNight(S); if (S.suspicion > 0) S.suspicion = clamp(S.suspicion - 2); S.heat = clamp(S.heat - 2);
   if (S.affair && partner(S)) S.suspicion = clamp(S.suspicion + (has(partner(S), 'jealous') ? 11 : 6) * (p.spouse ? 1.6 : 1) * (S.vice.careful === S.affair ? .5 : 1)); grudgeNight(S);
   familyNight(S); partnerNight(S); careerNight(S); arcNight(S); goalNight(S); twistNight(S);
   if (S.lean) fx(S, p, { stress: S.lean === 'safe' ? 1.5 : -1.5 });
@@ -683,6 +689,7 @@ export function worries(S, k) {
   if (here && S.home === 'motel') l.push([14, 'They hate living in the motel.']);
   if (here && p.habit > 50) l.push([16, 'They\'ve noticed your drinking.']);
   if (here && S.day - (k.sawDrunk ?? -9) < 4) l.push([14, 'They saw you drunk.']);
+  if (here && smoker(p)) l.push([7, 'They hate that you smoke.']);
   if (here && p.stress > 75) l.push([12, 'They can tell how stressed you are.']);
   return l.sort((a, b) => b[0] - a[0]);
 }
@@ -719,12 +726,12 @@ export function brewing(S) {
   if (S.strikes) add('One strike from eviction', 'Miss rent again and you\'re out.', true);
   if (S.shark) add('Payday loan', `$${S.shark} due ${S.sharkDay <= S.day + 1 ? 'tomorrow' : `in ${S.sharkDay - S.day} days`}. They know where you live.`, S.sharkDay <= S.day + 1);
   if (S.debt > 350) add('Credit card debt', `$${S.debt} and growing. Collectors call at $900.`, S.debt > 700);
-  viceBrewing(S, add); careerBrewing(S, add); partnerBrewing(S, add); arcBrewing(S, add);
+  viceBrewing(S, add); bodyBrewing(S, add); careerBrewing(S, add); partnerBrewing(S, add); arcBrewing(S, add);
   if (p.job && !owner(S) && p.job.perf < 32) add('Your boss is watching you', 'Bad shifts come from low energy and high stress.', p.job.perf < 20);
   if (p.stress > 68) add('Close to snapping', 'At 100 stress, you stop being in charge.', p.stress > 85);
   if (p.habit > 32) add(p.habit > 60 ? 'Drinking too much' : 'Drinking more than you say', 'The door has a support group behind it.', p.habit > 60);
   if (p.health < 45) add('Your health is slipping', 'Food, sleep, or the clinic.', p.health < 25);
-  if (age(S, p) >= 54 && wear(p) > 1.5) add('The years are adding up', 'From here on, health, stress and drinking decide how long you\'ve got.', wear(p) > 2);
+  if (age(S, p) >= 54 && wear(p) > 1.5) add('The years are adding up', 'From here on, health, stress, drinking and how you\'ve lived decide how long you\'ve got.', wear(p) > 2);
   if (S.chain.lump) add('That thing you\'re ignoring', 'It hasn\'t gone away. The clinic is $90.', true);
   const q = partner(S); if (q) { if (S.suspicion > 28) add(`${q.name} suspects something`, 'Questions are being asked.', S.suspicion > 60); if (S.day - (rel(S, q, p).last || 0) > 2) add(`${q.name} feels ignored`, 'Spend time together.'); if (rel(S, q, p).aff < 5) add(`${q.name} is pulling away`, 'This is how it ends.', true); }
   if (S.heat > 15) add('The police are curious', 'About something you did.', S.heat > 45);

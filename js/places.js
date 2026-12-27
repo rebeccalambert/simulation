@@ -52,7 +52,7 @@ export function venueMinute(S) {
 export function venueDecide(S, p) {
   const mine = p.id === S.playerId, v = venue(S), n = p.needs, list = [], done = id => p.acts?.[id] || 0;
   if (mine && (S.minute - S.arrived > 210 || n.energy < 6 || (n.hunger < 6 && p.money < 10))) return startAct(S, p, 'leave');
-  for (const id of v.acts) { const a = ACTIONS[id]; if (a.cost && (p.money < a.cost + (mine ? 30 : 0) || a.cost > 15)) continue; if (id === 'round' && (has(p, 'anxious') || (mine && enough(S)))) continue; list.push([[id], (.5 + (id === 'round' ? .5 + p.habit / 50 : 0) + (a.fx.hunger > 0 ? ((100 - n.hunger) / 100) ** 2 * 2 : 0)) / (1 + done(id) * .6)]); }
+  for (const id of v.acts) { const a = ACTIONS[id]; if (id === 'smokeBar') continue; if (a.cost && (p.money < a.cost + (mine ? 30 : 0) || a.cost > 15)) continue; if (id === 'round' && (has(p, 'anxious') || (mine && enough(S)))) continue; list.push([[id], (.5 + (id === 'round' ? .5 + p.habit / 50 : 0) + (a.fx.hunger > 0 ? ((100 - n.hunger) / 100) ** 2 * 2 : 0)) / (1 + done(id) * .6)]); }
   for (const q of Object.values(S.people)) {
     if (q === p || q.where !== 'venue' || !q.alive || q.act?.soc || q.act?.id === 'listen' || q.act?.block) continue; const r = rel(S, p, q), w = .25 + ((100 - n.social) / 100) ** 2;
     if (!r.known) { list.push([['introduce', q.id], w * (p.skills.charm > 20 ? .9 : .5) * (has(p, 'anxious') ? .3 : 1)]); continue; }

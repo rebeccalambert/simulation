@@ -43,6 +43,10 @@ export const EDU_CREDITS = [5, 13]; // total classes needed for each level above
 export const ACTIONS = {
   snack:   { name: 'Grab a snack', obj: 'fridge', mins: 15, cost: 5, fx: { hunger: 30 }, icon: '🥨' },
   cook:    { name: 'Cook a real meal', obj: 'stove', mins: 45, cost: 9, fx: { hunger: 66, fun: 4, health: 1 }, xp: { handiness: 0.5 }, icon: '🍳' },
+  takeout: { name: 'Order something greasy', obj: 'sofa', mins: 20, cost: 13, fx: { hunger: 60, fun: 13, stress: -8 }, icon: '🍔', pose: 'sit' },
+  smoke:   { name: 'Smoke a cigarette', obj: 'door', mins: 10, cost: 2, away: true, fx: {}, icon: '🚬' },
+  smokeBar:{ name: 'Smoke outside with the others', obj: 'booth', mins: 10, cost: 2, fx: { social: 8 }, icon: '🚬', out: true },
+  patches: { name: 'Get nicotine patches ($25)', obj: 'door', mins: 20, cost: 25, away: true, until: 1320, fx: {}, icon: '🩹' },
   coffee:  { name: 'Coffee', obj: 'counter', mins: 10, cost: 2, fx: { energy: 13, stress: 3 }, icon: '☕' },
   drink:   { name: 'Pour a drink', obj: 'counter', mins: 35, cost: 7, fx: { fun: 20, stress: -16, energy: -6, habit: 6 }, icon: '🍺', vice: true },
   shower:  { name: 'Long shower', obj: 'shower', mins: 25, fx: { stress: -8, energy: 3 }, icon: '🚿' },
@@ -189,10 +193,10 @@ export const VENUES = {
     objs: { treadmill: { f: 1, x: 62, w: 70, h: 80, name: 'Treadmill' }, rack: { f: 1, x: 172, w: 80, h: 90, name: 'Weights' }, bag: { f: 1, x: 282, w: 50, h: 110, name: 'Heavy bag' }, juice: { f: 2, x: 84, w: 90, h: 90, name: 'Juice bar' }, door: { f: 2, x: 306, w: 42, h: 110, name: 'Door' } } },
   school: { name: 'The night school', the: 'night school', go: 'goSchool', open: 480, close: 1260, role: 'From night school', skill: 'smarts', blurb: 'Free. Classes, books and a workshop', stairs: 360, acts: ['lecture', 'library', 'workshop', 'debate', 'cafe'],
     objs: { board: { f: 1, x: 88, w: 120, h: 100, name: 'Classroom' }, bench: { f: 1, x: 260, w: 90, h: 80, name: 'Workshop' }, books: { f: 2, x: 56, w: 80, h: 110, name: 'Library' }, podium: { f: 2, x: 156, w: 50, h: 80, name: 'Debate club' }, vending: { f: 2, x: 232, w: 44, h: 100, name: 'Vending machine' }, door: { f: 2, x: 306, w: 42, h: 110, name: 'Door' } } },
-  bar: { name: 'The Wet Sock', the: 'The Wet Sock', go: 'bar', open: 1020, close: 1490, role: 'From The Wet Sock', skill: 'charm', blurb: '$5. New people, old habits', stairs: 360, acts: ['round', 'fries', 'pool', 'dance', 'booth'],
+  bar: { name: 'The Wet Sock', the: 'The Wet Sock', go: 'bar', open: 1020, close: 1490, role: 'From The Wet Sock', skill: 'charm', blurb: '$5. New people, old habits', stairs: 360, acts: ['round', 'fries', 'pool', 'dance', 'booth', 'smokeBar'],
     objs: { pool: { f: 1, x: 88, w: 110, h: 60, name: 'Pool table' }, floor: { f: 1, x: 252, w: 110, h: 80, name: 'Dance floor' }, taps: { f: 2, x: 92, w: 130, h: 90, name: 'The bar' }, booth: { f: 2, x: 224, w: 70, h: 70, name: 'Booth' }, door: { f: 2, x: 306, w: 42, h: 110, name: 'Door' } } },
 };
-export const VENUE_ACTS = { treadmill: ['run'], rack: ['lift'], bag: ['punch'], juice: ['juice'], board: ['lecture'], bench: ['workshop'], books: ['library'], podium: ['debate'], vending: ['cafe'], pool: ['pool'], floor: ['dance'], taps: ['round', 'fries'], booth: ['booth'], door: ['leave'] };
+export const VENUE_ACTS = { treadmill: ['run'], rack: ['lift'], bag: ['punch'], juice: ['juice'], board: ['lecture'], bench: ['workshop'], books: ['library'], podium: ['debate'], vending: ['cafe'], pool: ['pool'], floor: ['dance'], taps: ['round', 'fries'], booth: ['booth', 'smokeBar'], door: ['leave'] };
 export const GOALS = {
   rich:   { name: 'Get rich', want: 'get rich', sub: '$3,000 to your name, after debts', fits: 'reckless' },
   top:    { name: 'Reach the top', want: 'reach the top', sub: 'Get promoted twice', fits: 'ambitious' },
@@ -202,7 +206,7 @@ export const GOALS = {
   family: { name: 'Raise someone well', want: 'raise someone well', sub: 'A child who grows up and still likes you', fits: 'loyal' },
 };
 export const OBJ_ACTS = {
-  bed: ['sleep', 'nap', 'scroll'], sofa: ['tv', 'scroll', 'gamble'], desk: ['study', 'gig', 'apply'], weights: ['workout'],
-  fridge: ['snack'], stove: ['cook'], counter: ['coffee', 'drink'], toolbox: ['fix', 'tinker'], mirror: ['mirror'], shower: ['shower'],
-  door: ['goGym', 'goSchool', 'bar', 'walk', 'clinic', 'group', 'adopt'],
+  bed: ['sleep', 'nap', 'scroll'], sofa: ['tv', 'scroll', 'takeout', 'gamble'], desk: ['study', 'gig', 'apply'], weights: ['workout'],
+  fridge: ['snack', 'takeout'], stove: ['cook'], counter: ['coffee', 'drink'], toolbox: ['fix', 'tinker'], mirror: ['mirror'], shower: ['shower'],
+  door: ['goGym', 'goSchool', 'bar', 'walk', 'smoke', 'patches', 'clinic', 'group', 'adopt'],
 };
